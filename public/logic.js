@@ -12,6 +12,9 @@ export const joinText = (join) => ({ and: t('并且'), or: t('或者') }[join]);
 
 export const isGrouped = (rule) => rule.logic !== 'sequence' && rule.conditions.some((c) => c.tied);
 
+/** “还剩一条满足就保持”有没有意义：只有一条，或者本来就是任意一条都行时，开不开都一样 */
+export const canKeepAny = (rule) => rule.conditions.length > 1 && (rule.logic !== 'any' || isGrouped(rule));
+
 /** 词不变，括号换一边：A 或 (B 且 C) ⇄ (A 或 B) 且 C */
 export function moveGroup(rule) {
   rule.logic = rule.logic === 'any' ? 'all' : 'any';

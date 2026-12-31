@@ -1,7 +1,7 @@
 // 日志回放：打开别人导出的日志，在最近一分钟的录像上看规则会不会触发，改好再把规则发回去。
 import { call, h } from './dom.js';
 import { t } from './i18n.js';
-import { grouped, isState, joinOf, joinText, stateNames } from './logic.js';
+import { canKeepAny, grouped, isState, joinOf, joinText, stateNames } from './logic.js';
 import { dragThreshold, isRange, plotSpans, plotValue, shifted, shiftedText } from './plot.js';
 
 const opText = (op) => ({ gt: t('大于'), lt: t('小于'), between: t('介于'), outside: t('超出') }[op]);
@@ -140,6 +140,7 @@ export function createReplay(log, app) {
         h('div', { class: 'track result' }, verdict, outcome, count),
         h('div', { class: 'axis ends' }, h('span', {}, t`${Math.round(span / 1000)} 秒前`), h('span', {}, t('导出时')))),
       h('div', { class: 'say' }, t('持续'), hold, t('毫秒才算')),
+      rule.keepAny && canKeepAny(rule) && h('p', { class: 'note' }, t('触发后，还有任意一个条件满足就不结束')),
       h('div', { class: 'row' }, out, again, h('button', { onclick: app.close }, t('关闭'))));
   }
 

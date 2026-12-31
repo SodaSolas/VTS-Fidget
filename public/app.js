@@ -1,7 +1,7 @@
 import { call, h } from './dom.js';
 import { connectView, guideBar, guideStep, guideText } from './guide.js';
 import { getLang, setLang, t, tr } from './i18n.js';
-import { grouped, isGrouped, isState, joinOf, joinText, moveGroup, neverReleases, removeCondition, stateNames, switchJoin } from './logic.js';
+import { canKeepAny, grouped, isGrouped, isState, joinOf, joinText, moveGroup, neverReleases, removeCondition, stateNames, switchJoin } from './logic.js';
 import { picker, pickerIsOpen, whenPickerCloses } from './picker.js';
 import { dragThreshold, isRange, plotSpans, plotValue, readColors, shifted, shiftedText } from './plot.js';
 import { createRecorder } from './record.js';
@@ -350,7 +350,7 @@ function actionView(rule, a, i) {
 const newCondition = (over = {}) => ({ source: 'input', param: '', op: 'gt', value: 0.5, value2: 1, margin: 0.05, rest: null, not: false, tied: false, ...over });
 const newRule = (name, conditions, holdMs) => ({
   id: uid(), name, enabled: true, modelID: '', modelName: '', logic: 'all',
-  times: 1, gapMs: 600, conditions, holdMs, minActiveMs: 0, cooldownMs: 300, adapt: false, actions: [newAction('hotkey')],
+  times: 1, gapMs: 600, conditions, holdMs, minActiveMs: 0, cooldownMs: 300, keepAny: false, adapt: false, actions: [newAction('hotkey')],
 });
 const templates = () => [
   [t('左眼 wink'), t('左眼闭上，同时右眼睁着'), () => newRule(t('左眼 wink'), [
@@ -382,6 +382,9 @@ function stateOf(rule) {
 }
 const isLive = (rule) => live.rules[rule.id]?.phase === 'active';
 
+/** 一行设置：左边是名字，右边和上面的曲线对齐 */
+const option = (name, ...controls) => h('div', { class: 'opt' }, h('span', {}, name), h('div', {}, controls));
+
 function ruleView(rule) {
   const i = config.rules.indexOf(rule);
   const conditions = rule.conditions.map((c, k) => conditionView(rule, c, k));
@@ -394,6 +397,7 @@ function ruleView(rule) {
     rule.adapt = adapt.checked;
     if (rule.adapt) for (const c of rule.conditions) c.rest ??= null;
   }) });
+  const keepAny = h('input', { type: 'checkbox', checked: rule.keepAny, onchange: () => change(() => { rule.keepAny = keepAny.checked; }) });
   const problem = h('p', { class: 'problems' });
   const verdict = h('strong');
   const outcome = h('canvas');
@@ -443,26 +447,27 @@ function ruleView(rule) {
     h('section', {}, h('div', { class: 'lead' }, t('当'),
       rule.conditions.length > 1
         ? select(mixed ? `groups-${rule.logic}` : rule.logic, logics, pickLogic, t('条件关系'))
-        : h('span', {}, t('以下条件满足'))),
+        : h('span', {}, t('以下条件满足')),
+      h('div', { class: 'row' },
+        h('button', { onclick: () => startRecorder({ name: rule.name, ruleId: rule.id }) }, t('示范录制')),
+        rule.conditions.length < 3 && h('button', { onclick: () => change(() => rule.conditions.push(newCondition())) }, t('添加条件')))),
     grouped(rule, conditions.map((c) => c.el)),
     result,
     h('div', { class: 'axis' }, h('span', {}, t`${SPAN_MS / 1000} 秒前`), h('span', {}, t('现在'))),
-    past,
-    h('div', { class: 'under' },
-      h('div', {},
-        h('div', { class: 'say' }, rule.logic === 'sequence'
-          ? [t('每个条件持续'), ms('holdMs', t('持续毫秒')), t('毫秒才算，前后两步间隔不超过'), ms('gapMs', t('间隔毫秒')), t('毫秒')]
-          : [t('持续'), ms('holdMs', t('持续毫秒')), t('毫秒才算，做满'), number(rule.times, (v) => change(() => { rule.times = v; }), t('次数'), { min: 1, max: 5, step: 1 }), t('次触发'),
-            rule.times > 1 && [t('，两次间隔不超过'), ms('gapMs', t('间隔毫秒')), t('毫秒')]].flat()),
-        h('div', { class: 'say' }, t('触发后至少保持'), ms('minActiveMs', t('至少保持毫秒')), t('毫秒，结束后冷却'), ms('cooldownMs', t('冷却毫秒')), t('毫秒')),
-        h('label', { class: 'tick', title: t('看最近两分钟平时的样子，灯光或坐姿变了，阈值就慢慢跟着挪一点，最多挪一半。动作本身要保持几分钟的规则别开') }, adapt, t('自动适应灯光和坐姿'))),
-      h('div', { class: 'row' },
-      h('button', { onclick: () => startRecorder({ name: rule.name, ruleId: rule.id }) }, t('示范录制')),
-      rule.conditions.length < 3 && h('button', { onclick: () => change(() => rule.conditions.push(newCondition())) }, t('添加条件'))))),
-    h('section', {}, h('div', { class: 'lead' }, t('就')),
+    h('div', { class: 'opts' },
+      option(t('触发'), h('div', { class: 'say' }, rule.logic === 'sequence'
+        ? [t('每个条件持续'), ms('holdMs', t('持续毫秒')), t('毫秒才算，前后两步间隔不超过'), ms('gapMs', t('间隔毫秒')), t('毫秒')]
+        : [t('持续'), ms('holdMs', t('持续毫秒')), t('毫秒才算，做满'), number(rule.times, (v) => change(() => { rule.times = v; }), t('次数'), { min: 1, max: 5, step: 1 }), t('次触发'),
+          rule.times > 1 && [t('，两次间隔不超过'), ms('gapMs', t('间隔毫秒')), t('毫秒')]].flat())),
+      option(t('保持'), h('div', { class: 'say' }, t('至少'), ms('minActiveMs', t('至少保持毫秒')), t('毫秒')),
+        canKeepAny(rule) && h('label', { class: 'tick', title: t('触发的要求不变。触发以后，要等所有条件都不满足才结束') }, keepAny, t('还有任意一个条件满足就不结束'))),
+      option(t('冷却'), h('div', { class: 'say' }, t('结束后'), ms('cooldownMs', t('冷却毫秒')), t('毫秒内不再触发'))),
+      option(t('自动适应'), h('label', { class: 'tick', title: t('看最近两分钟平时的样子，灯光或坐姿变了，阈值就慢慢跟着挪一点，最多挪一半。动作本身要保持几分钟的规则别开') }, adapt, t('灯光和坐姿变了，阈值跟着挪'))),
+      past)),
+    h('section', {}, h('div', { class: 'lead' }, t('就'),
+      rule.actions.length < 8 && h('div', { class: 'row' }, h('button', { onclick: () => change(() => rule.actions.push(newAction('hotkey'))) }, t('添加动作')))),
     h('ul', { class: 'acts' }, rule.actions.map((a, k) => actionView(rule, a, k))),
-    problem,
-    rule.actions.length < 8 && h('button', { onclick: () => change(() => rule.actions.push(newAction('hotkey'))) }, t('添加动作'))),
+    problem),
     h('div', { class: 'foot' },
       h('div', { class: 'say' }, t('用于'), select(rule.modelID, models, (v) => change(() => {
         if (v !== rule.modelID) rule.modelName = v ? state.model.name : '';
@@ -499,7 +504,7 @@ function startRecorder(target) {
     apply({ name, ruleId }, { conditions, holdMs, button }) {
       let rule = config.rules.find((r) => r.id === ruleId);
       if (!rule) { rule = newRule(name, [], holdMs); config.rules.push(rule); }
-      Object.assign(rule, { conditions: conditions.map((c) => newCondition(c)), holdMs, logic: 'all', times: 1, adapt: !button, name: name || rule.name || t('新动作') });
+      Object.assign(rule, { conditions: conditions.map((c) => newCondition(c)), holdMs, logic: 'all', times: 1, keepAny: false, adapt: !button, name: name || rule.name || t('新动作') });
       if (button) {
         rule.cooldownMs = 0;
         for (const a of rule.actions) { // 自己调过的渐变不动

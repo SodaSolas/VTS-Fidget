@@ -4,7 +4,7 @@ import { sanitizeConfig } from '../lib/config.mjs';
 import { fromText, toText } from '../public/share.js';
 
 const rulesOf = (n) => sanitizeConfig({ rules: Array.from({ length: n }, (_, i) => ({
-  name: `规则 ${i} “歪头”😀`, logic: 'any', times: 2, adapt: true,
+  name: `规则 ${i} “歪头”😀`, logic: 'all', times: 2, keepAny: true, adapt: true,
   conditions: [{ source: 'input', param: 'FaceAngleZ', op: 'gt', value: 12.5, margin: 1.5, not: true }, { source: 'state', param: 'FaceLost' }],
   actions: [{ type: 'expression', file: '哭.exp3.json', fadeTime: 0.05 }, { type: 'hotkey', hotkeyID: 'x', hotkeyName: '挥手' }],
 })) }).rules;

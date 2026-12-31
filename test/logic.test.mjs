@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Engine, testCondition } from '../lib/engine.mjs';
 import { sanitizeConfig } from '../lib/config.mjs';
-import { isGrouped, joinOf, moveGroup, neverReleases, removeCondition, switchJoin } from '../public/logic.js';
+import { canKeepAny, isGrouped, joinOf, moveGroup, neverReleases, removeCondition, switchJoin } from '../public/logic.js';
 
 const cond = (param, over = {}) => ({ source: 'input', param, op: 'gt', value: 0.5, ...over });
 const ruleOf = (conditions, over = {}) => sanitizeConfig({ rules: [{ id: 'r', holdMs: 0, cooldownMs: 0, conditions, ...over }] }).rules[0];
@@ -155,4 +155,10 @@ test('人脸丢失时：只有看状态的规则继续运行，全部暂停时�
   assert.deepEqual(at(1, { faceLost: true }, 30), ['away enter', 'mouth exit']);
   assert.deepEqual(at(1, { faceLost: true, halted: true }, 60), ['away exit']);
   assert.deepEqual(at(0, {}, 90), ['mouth enter']);
+});
+
+test('“还剩一条就保持”只在有区别时才出现', () => {
+  const able = (logic, tied, n = 3) => canKeepAny({ logic, conditions: [0, 1, 2].slice(0, n).map((i) => ({ tied: tied.includes(i) })) });
+  assert.deepEqual([able('all', [], 1), able('all', [], 2), able('sequence', [], 2), able('any', [], 3)], [false, true, true, false]);
+  assert.deepEqual([able('all', [2]), able('any', [2])], [true, true]);
 });

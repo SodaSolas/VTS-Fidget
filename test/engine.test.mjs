@@ -49,6 +49,48 @@ test('all / any 组合三个条件', () => {
   assert.deepEqual(types(run(all, { A: 1, B: 1, C: 1 }, 30)), ['enter']);
 });
 
+test('触发后还有任意一个条件满足就保持，全都松开才结束', () => {
+  const conditions = ['A', 'B'].map((param) => ({ source: 'input', param, op: 'gt', value: 0.5 }));
+  const steps = [ // A、B、普通规则这时的事件、打开选项后的事件
+    [1, 0, [], []], [0, 1, [], []], // 只满足一条，怎么都不会触发
+    [1, 1, ['enter'], ['enter']],
+    [1, 0, ['exit'], []], [0, 1, [], []], // 换成另一条满足也算
+    [0, 0, [], ['exit']],
+    [1, 0, [], []], // 结束以后又要两条都满足
+    [1, 1, ['enter'], ['enter']],
+  ];
+  for (const [keepAny, at] of [[false, 2], [true, 3]]) {
+    const e = new Engine();
+    e.setRules([mkRule({ conditions, keepAny })]);
+    steps.forEach((s, i) => assert.deepEqual(types(run(e, { A: s[0], B: s[1] }, i * 30)), s[at], `${keepAny} 第 ${i} 步`));
+  }
+});
+
+test('还剩一条就保持：依次满足、括号、至少保持、暂停', () => {
+  const conditions = ['A', 'B', 'C'].map((param) => ({ source: 'input', param, op: 'gt', value: 0.5 }));
+  const seq = new Engine();
+  seq.setRules([mkRule({ conditions: conditions.slice(0, 2), logic: 'sequence', keepAny: true })]);
+  run(seq, { A: 1, B: 0 }, 0); run(seq, { A: 1, B: 0 }, 15);
+  assert.deepEqual(types(run(seq, { A: 1, B: 1 }, 30)), ['enter']);
+  assert.deepEqual(types(run(seq, { A: 1, B: 0 }, 60)), [], '最后一步松开，前一步还在');
+  assert.deepEqual(types(run(seq, { A: 0, B: 0 }, 90)), ['exit']);
+
+  const group = new Engine(); // A 或 (B 且 C)
+  group.setRules([mkRule({ conditions: conditions.map((c, i) => ({ ...c, tied: i === 2 })), logic: 'any', keepAny: true })]);
+  assert.deepEqual(types(run(group, { A: 0, B: 1, C: 0 }, 0)), []);
+  assert.deepEqual(types(run(group, { A: 1, B: 1, C: 0 }, 30)), ['enter']);
+  assert.deepEqual(types(run(group, { A: 0, B: 1, C: 0 }, 60)), []);
+  assert.deepEqual(types(run(group, { A: 0, B: 0, C: 0 }, 90)), ['exit']);
+
+  const slow = new Engine();
+  slow.setRules([mkRule({ conditions: conditions.slice(0, 2), keepAny: true, minActiveMs: 200 })]);
+  run(slow, { A: 1, B: 1 }, 0);
+  assert.deepEqual(types(run(slow, { A: 0, B: 0 }, 100)), []);
+  assert.deepEqual(types(run(slow, { A: 0, B: 0 }, 200)), ['exit']);
+  run(slow, { A: 1, B: 1 }, 230);
+  assert.deepEqual(types(run(slow, { A: 1, B: 0 }, 260, { ...ctx, halted: true })), ['exit'], '暂停时照样结束');
+});
+
 test('持续时间不够（普通眨眼）不触发', () => {
   const e = new Engine();
   e.setRules([mkRule({ holdMs: 300 })]);

@@ -39,7 +39,7 @@ Click **Record a motion**. It takes about 19 seconds: relax for a few seconds, t
 - If only one eye moved, it adds "the other eye must stay open", so closing both eyes doesn't count as a wink.
 - If you recorded a controller button, the rule triggers as soon as you press it, with no hold time or cooldown, and fades are cut to 0.05 seconds, so rapid presses aren't missed.
 - On the result page you can tick other parameters or drag the thresholds, and the score updates right away.
-- Recorded rules have **Adapt to lighting and posture** turned on, so small changes take care of themselves. After a new camera or a big change, open the rule and record again. Its actions stay as they are.
+- Recorded rules have **Adapt** turned on, so small changes take care of themselves. After a new camera or a big change, open the rule and record again. Its actions stay as they are.
 
 ## Rules
 
@@ -52,10 +52,11 @@ Click **Record a motion**. It takes about 19 seconds: relax for a few seconds, t
 | Hold for | How long the conditions must hold. About 200 ms on a left or right eye filters out normal blinks |
 | Do it … × to trigger | For example, blinking twice. You have to release between repeats, and you can set the longest gap allowed |
 | Stay active at least | The shortest time a rule stays active once triggered, even if the conditions are no longer met |
-| Cool down for | How long after ending before the rule can trigger again |
-| Adapt to lighting and posture | Watches how you usually look over the last two minutes and slowly moves the thresholds along, by at most half the distance between your usual level and the threshold. It only watches for the first 20 seconds after connecting. Off by default for rules you build yourself and rules from older versions. Leave it off for poses you hold for minutes |
+| Don’t end while any condition is still met | Available with two or more conditions. For example, the rule triggers when your head is tilted and your mouth is open. Close your mouth and it stays active while your head is still tilted. It ends when neither is met |
+| Cooldown | How long after ending before the rule can trigger again |
+| Adapt | Follows changes in lighting and posture. Watches how you usually look over the last two minutes and slowly moves the thresholds along, by at most half the distance between your usual level and the threshold. It only watches for the first 20 seconds after connecting. Off by default for rules you build yourself and rules from older versions. Leave it off for poses you hold for minutes |
 
-The line under the graphs, "Would have fired in the last…", shows how often the rule would have fired in the last five minutes. It replays the rule on what was recorded, so you can see right away whether a new threshold causes false triggers.
+The line under these settings, "Would have fired in the last…", shows how often the rule would have fired in the last five minutes. It replays the rule on what was recorded, so you can see right away whether a new threshold causes false triggers.
 
 **Actions**
 
