@@ -72,3 +72,7 @@ VTube Studio 的 API 只允许写入输入参数，不能直接写 `ParamCheek` 
 ## 作者
 
 [Saisaki](https://github.com/SodaSolas)
+
+## 许可证
+
+[MIT](LICENSE)。发布的程序里带有 Node.js，它的许可证见安装目录里的 `NODE-LICENSE.txt`，或 [Node.js 仓库](https://github.com/nodejs/node/blob/main/LICENSE)。
