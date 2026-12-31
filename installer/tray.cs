@@ -2,8 +2,11 @@
 // 用 Windows 自带的 csc 编译，只能用 C# 5 的写法。
 using System;
 using System.Drawing;
+using System.Globalization;
+using System.IO;
 using System.Reflection;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -20,6 +23,18 @@ static class Tray
         catch (System.IO.IOException) { Application.Exit(); }
     }
 
+    /// 语言跟着界面里选的走。还没有设置文件时看系统，规则和 lib/config.mjs 的 firstConfig 一样
+    static string Pick(string zh, string en)
+    {
+        try
+        {
+            string config = File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "config.json"));
+            return Regex.IsMatch(config, "\"lang\":\\s*\"en\"") ? en : zh;
+        }
+        catch (IOException) { return CultureInfo.CurrentCulture.Name.StartsWith("zh") ? zh : en; }
+        catch (UnauthorizedAccessException) { return zh; }
+    }
+
     [STAThread]
     static void Main(string[] args)
     {
@@ -30,8 +45,11 @@ static class Tray
             return;
         }
         var menu = new ContextMenuStrip();
-        menu.Items.Add("打开界面", null, delegate { Say("open"); });
-        menu.Items.Add("退出", null, delegate { Say("quit"); });
+        var open = menu.Items.Add("", null, delegate { Say("open"); });
+        var quit = menu.Items.Add("", null, delegate { Say("quit"); });
+        Action name = delegate { open.Text = Pick("打开界面", "Open"); quit.Text = Pick("退出", "Quit"); };
+        name();
+        menu.Opening += delegate { name(); }; // 每次打开都重新看，界面里刚换的语言马上生效
         var icon = new NotifyIcon
         {
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath), Text = "VTS-Fidget", ContextMenuStrip = menu, Visible = true,

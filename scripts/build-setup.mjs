@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isccSignArgs } from '../installer/sign.mjs';
 import { writeUpdateJson } from './write-update-json.mjs';
 
 process.chdir(path.join(path.dirname(fileURLToPath(import.meta.url)), '..'));
@@ -19,7 +20,7 @@ if (!iscc) throw new Error('没找到 Inno Setup 6，装好后再试，或用环
 // exe 里带着 Node.js，分发时要附上它的许可证
 fs.copyFileSync(path.join(path.dirname(process.execPath), 'LICENSE'), 'build/NODE-LICENSE.txt');
 
-execFileSync(iscc, ['/Qp', `/DAppVersion=${version}`, 'installer/setup.iss'], { stdio: 'inherit' });
+execFileSync(iscc, ['/Qp', `/DAppVersion=${version}`, ...isccSignArgs(), 'installer/setup.iss'], { stdio: 'inherit' });
 const out = `dist/VTS-Fidget-Setup-${version}.exe`;
 writeUpdateJson('dist/update.json', version, { [path.basename(out)]: out, 'VTS-Fidget.exe': 'dist/VTS-Fidget.exe' });
 console.log(`${out}  ${(fs.statSync(out).size / 1024 / 1024).toFixed(1)} MB`);

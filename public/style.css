@@ -161,10 +161,24 @@ main { padding: 26px clamp(20px, 3.2vw, 60px) 40px; }
 .start > p { margin: 8px 0 26px; max-width: 34em; color: var(--soft); }
 .start li { border-top: 1px solid var(--line); }
 .start li:last-child { border-bottom: 1px solid var(--line); }
-.start li button { width: 100%; border: 0; border-radius: 0; text-align: left; padding: 14px 0; display: grid; grid-template-columns: 11em minmax(0, 1fr); gap: 4px 20px; }
-.start li button:hover { background: var(--side); }
+.start ul button { width: 100%; border: 0; border-radius: 0; text-align: left; padding: 14px 0; display: grid; grid-template-columns: 11em minmax(0, 1fr); gap: 4px 20px; }
+.start ul button:hover { background: var(--side); }
 .start b { font-size: 17px; }
 .start span { color: var(--soft); align-self: center; }
+
+/* ---- 第一次使用的引导 ---- */
+#guide { margin-bottom: 30px; border-block: 1px solid var(--ink); padding: 12px 0 14px; }
+#guide ol { display: flex; flex-wrap: wrap; gap: 2px 26px; counter-reset: step; font-size: 13px; color: var(--soft); }
+#guide li { counter-increment: step; }
+#guide li::before { content: counter(step); font-family: var(--num); margin-right: 6px; }
+#guide li.at { color: var(--ink); font-weight: 700; }
+#guide li.done { text-decoration: line-through; }
+#guide .tell { display: flex; justify-content: space-between; align-items: baseline; gap: 8px 28px; margin-top: 6px; }
+#guide .tell p { font-size: 17px; max-width: 46em; }
+#guide .row { flex: none; }
+.connect li { display: grid; grid-template-columns: 11em minmax(0, 1fr) auto; gap: 4px 20px; align-items: center; padding: 14px 0; min-height: 63px; }
+.connect li:not(.at) b { font-weight: 400; color: var(--soft); }
+.connect li.at span { color: var(--ink); }
 
 dialog { border: 1px solid var(--ink); border-radius: 4px; background: var(--bg); color: var(--ink); width: min(420px, calc(100vw - 32px)); padding: 22px 24px; }
 dialog::backdrop { background: rgb(0 0 0 / .45); }
@@ -201,5 +215,7 @@ dialog h2 { font-size: 20px; margin-bottom: 8px; }
   .log { display: none; }
   main { padding: 20px 16px 48px; }
   .title input, .start h2 { font-size: 25px; }
-  .start li button { grid-template-columns: minmax(0, 1fr); }
+  .start ul button, .connect li { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+  #guide .tell { display: block; }
+  #guide .row { margin-top: 8px; }
 }

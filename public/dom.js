@@ -1,3 +1,5 @@
+import { tr } from './i18n.js';
+
 /** 建元素：on* 绑事件，其余当属性；文本一律走 textContent，不拼 HTML。 */
 export function h(tag, props = {}, ...kids) {
   const el = document.createElement(tag);
@@ -14,6 +16,6 @@ export function h(tag, props = {}, ...kids) {
 export async function call(method, url, body = {}) {
   const res = await fetch(url, { method, body: JSON.stringify(body) });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error);
+  if (!res.ok) throw new Error(tr(data.error));
   return data;
 }

@@ -2,8 +2,9 @@
 import { call, h } from './dom.js';
 import { dragThreshold, plotSpans, plotValue } from './plot.js';
 import { hintOf } from './picker.js';
+import { t, tr } from './i18n.js';
 
-const OPS = { gt: '大于', lt: '小于' };
+const opText = (op) => (op === 'gt' ? t('大于') : t('小于'));
 const MAX_PICKED = 3;
 
 /**
@@ -38,19 +39,19 @@ export function createRecorder(target, app) {
   }
 
   function setup() {
-    const name = h('input', { value: target.name, maxLength: 60, placeholder: '例如：左眼 wink', id: 'demo-name', oninput: () => { target.name = name.value; } });
+    const name = h('input', { value: target.name, maxLength: 60, placeholder: t('例如：左眼 wink'), id: 'demo-name', oninput: () => { target.name = name.value; } });
     const tone = h('input', { type: 'checkbox', checked: sound, onchange: () => { sound = tone.checked; } });
     const s = app.status();
     return h('div', { class: 'start demo' },
-      h('h2', {}, '示范录制'),
-      h('p', {}, '大约 19 秒。先放松几秒，照常说话、眨眼，让它知道什么不算；再跟着提示把动作做三遍。录的时候所有规则暂停。'),
-      h('label', { class: 'field' }, '动作名称', name),
-      h('label', { class: 'tick' }, tone, '播放提示音（闭眼的动作用得上）'),
-      s.face === false && h('p', { class: 'note' }, '现在没有检测到人脸。录鼠标、麦克风之类的动作没问题，录表情要先打开面捕。'),
+      h('h2', {}, t('示范录制')),
+      h('p', {}, t('大约 19 秒。先放松几秒，照常说话、眨眼，让它知道什么不算；再跟着提示把动作做三遍。录的时候所有规则暂停。')),
+      h('label', { class: 'field' }, t('动作名称'), name),
+      h('label', { class: 'tick' }, tone, t('播放提示音（闭眼的动作用得上）')),
+      s.face === false && h('p', { class: 'note' }, t('现在没有检测到人脸。录鼠标、麦克风之类的动作没问题，录表情要先打开面捕。')),
       h('p', { class: 'error' }, error),
       h('div', { class: 'row' },
-        h('button', { class: 'go', disabled: !s.ready, onclick: start }, s.ready ? '开始录制' : '还没连上模型'),
-        h('button', { onclick: app.close }, '返回')));
+        h('button', { class: 'go', disabled: !s.ready, onclick: start }, s.ready ? t('开始录制') : t('还没连上模型')),
+        h('button', { onclick: app.close }, t('返回'))));
   }
 
   function running() {
@@ -66,21 +67,21 @@ export function createRecorder(target, app) {
       return b;
     }), head);
     const view = h('div', { class: 'cue', role: 'status' }, cue, count, strip,
-      h('button', { onclick: () => { call('POST', '/api/demo/cancel'); stage = 'setup'; app.render(); } }, '取消'));
+      h('button', { onclick: () => { call('POST', '/api/demo/cancel'); stage = 'setup'; app.render(); } }, t('取消')));
     let at = -1;
     app.track(() => {
-      const t = Date.now() - startedAt;
-      const i = Math.max(0, timeline.findIndex((s) => t < s.to));
+      const ms = Date.now() - startedAt;
+      const i = Math.max(0, timeline.findIndex((s) => ms < s.to));
       const seg = timeline[i];
       if (i !== at) {
         if (at >= 0 && seg.kind === 'act') beep(880);
         if (at >= 0 && timeline[at].kind === 'act') beep(440);
         at = i;
-        cue.textContent = { settle: '准备', act: `做“${target.name || '动作'}”，保持住`, rest: i === 1 ? '放松，照常说话、眨眼' : '松开' }[seg.kind];
+        cue.textContent = { settle: t('准备'), act: t`做“${target.name || t('动作')}”，保持住`, rest: i === 1 ? t('放松，照常说话、眨眼') : t('松开') }[seg.kind];
         view.classList.toggle('act', seg.kind === 'act');
       }
-      count.textContent = t > total ? '正在分析' : Math.max(1, Math.ceil((seg.to - t) / 1000));
-      head.style.left = `${Math.min(100, (t / total) * 100)}%`;
+      count.textContent = ms > total ? t('正在分析') : Math.max(1, Math.ceil((seg.to - ms) / 1000));
+      head.style.left = `${Math.min(100, (ms / total) * 100)}%`;
     });
     return view;
   }
@@ -103,9 +104,9 @@ export function createRecorder(target, app) {
     const shades = demo.timeline.filter((s) => s.kind === 'act').map((s) => [s.from / total, s.to / total]);
     const picked = found.candidates.filter((c) => c.picked);
     const good = found.hits === found.total && found.falses === 0;
-    const verdict = !picked.length ? '至少勾选一个参数。'
-      : good ? `${found.total} 次都认出来了，放松时没有误触。`
-        : `${found.total} 次里认出 ${found.hits} 次，${found.falses ? `误触 ${found.falses} 次` : '没有误触'}。`;
+    const verdict = !picked.length ? t('至少勾选一个参数。')
+      : good ? t`${found.total} 次都认出来了，放松时没有误触。`
+        : t`${found.total} 次里认出 ${found.hits} 次，${found.falses ? t`误触 ${found.falses} 次` : t('没有误触')}。`;
 
     const rows = found.candidates.map((c) => {
       const { condition } = c;
@@ -116,29 +117,29 @@ export function createRecorder(target, app) {
       });
       const canvas = h('canvas');
       const range = [Math.min(c.min, condition.value), Math.max(c.max, condition.value)];
-      const points = found.times.map((t, i) => [t / total, c.curve[i]]);
+      const points = found.times.map((ms, i) => [ms / total, c.curve[i]]);
       app.track(() => plotValue(canvas, condition, range, points, shades));
       dragThreshold(canvas, condition, range, { onmove: (_, v) => { value.textContent = String(v); }, ondone: rescore });
       return h('div', { class: `track${c.picked ? '' : ' off'}` },
         h('label', { class: 'pickline' }, box,
-          h('span', {}, h('span', { class: 'param' }, condition.param), ` ${OPS[condition.op]} `, value,
-            h('small', {}, c.kind === 'guard' ? `${hintOf(condition.param)}，这边要保持不动` : hintOf(condition.param)))),
+          h('span', {}, h('span', { class: 'param' }, condition.param), ` ${opText(condition.op)} `, value,
+            h('small', {}, c.kind === 'guard' ? t`${hintOf(condition.param)}，这边要保持不动` : hintOf(condition.param)))),
         canvas, h('span'));
     });
     const outcome = h('canvas');
     app.track(() => plotSpans(outcome, picked.length ? found.spans.map((s) => [s.from / total, s.to / total, s.ok ? 'active' : 'wrong']) : [], shades));
 
     return h('div', { class: 'rule demo-result' },
-      h('div', { class: 'title' }, h('h2', {}, target.name || '新动作')),
-      h('p', { class: 'verdict' }, h('strong', {}, verdict), good ? '' : ' 勾选别的参数或拖动阈值线试试，还不行就重录。'),
+      h('div', { class: 'title' }, h('h2', {}, target.name || t('新动作'))),
+      h('p', { class: 'verdict' }, h('strong', {}, verdict), good ? '' : t(' 勾选别的参数或拖动阈值线试试，还不行就重录。')),
       h('section', {}, rows,
-        h('div', { class: 'track result' }, h('strong', {}, `触发，需持续 ${found.holdMs} 毫秒`), outcome, h('span')),
-        h('div', { class: 'axis' }, h('span', {}, '有底色的是你做动作的时段，空心框是误触'))),
+        h('div', { class: 'track result' }, h('strong', {}, t`触发，需持续 ${found.holdMs} 毫秒`), outcome, h('span')),
+        h('div', { class: 'axis' }, h('span', {}, t('有底色的是你做动作的时段，空心框是误触')))),
       h('div', { class: 'row' },
         h('button', { class: 'go', disabled: !picked.length, onclick: () => app.apply(target, { conditions: picked.map((c) => c.condition), holdMs: found.holdMs }) },
-          target.ruleId ? '用到这条规则' : '建成规则'),
-        h('button', { onclick: () => { stage = 'setup'; app.render(); } }, '重录'),
-        h('button', { onclick: app.close }, '不要了')));
+          target.ruleId ? t('用到这条规则') : t('建成规则')),
+        h('button', { onclick: () => { stage = 'setup'; app.render(); } }, t('重录')),
+        h('button', { onclick: app.close }, t('不要了'))));
   }
 
   return {
@@ -150,7 +151,7 @@ export function createRecorder(target, app) {
       demo = next;
       if (next.phase === 'recording') stage = 'running';
       else if (next.phase === 'done' && stage === 'running') { stage = 'result'; found = structuredClone(next.result); beep(660); }
-      else if (next.phase === 'failed' && stage === 'running') { stage = 'setup'; error = next.error; }
+      else if (next.phase === 'failed' && stage === 'running') { stage = 'setup'; error = tr(next.error); }
       else return;
       app.render();
     },

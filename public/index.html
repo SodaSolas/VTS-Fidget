@@ -15,6 +15,7 @@
     <div class="row">
       <button id="pause"></button>
       <button id="open-settings">设置</button>
+      <button id="lang" data-lang></button>
     </div>
     <div id="update" hidden></div>
   </header>
@@ -27,7 +28,10 @@
     <ol id="log"></ol>
   </section>
 </aside>
-<main id="main"></main>
+<main>
+  <section id="guide" aria-label="使用引导" hidden></section>
+  <div id="main"></div>
+</main>
 
 <dialog id="settings">
   <form method="dialog">
@@ -36,7 +40,8 @@
     <label class="field">每秒检测次数<input id="hz" type="number" min="5" max="50"></label>
     <label class="tick"><input type="checkbox" id="face">人脸丢失时暂停规则</label>
     <p class="note">连接后没出现过人脸就不会暂停，只用鼠标或麦克风时不受影响。</p>
-    <div class="row"><button type="button" id="export">导出规则</button><button type="button" id="import">导入规则</button><button type="button" id="reload">重新读取热键和道具</button></div>
+    <div class="row"><button type="button" id="export">导出规则</button><button type="button" id="import">导入规则</button><button type="button" id="reload">重新读取热键和道具</button><button type="button" id="show-guide">重新看引导</button><button type="button" id="export-log">导出日志</button></div>
+    <p class="note">出了问题，把导出的日志发给作者。里面有规则、模型名和动作参数的数值，没有授权令牌和 Windows 用户名。</p>
     <input type="file" id="import-file" accept=".json,application/json" hidden>
     <div id="version" hidden>
       <label class="tick"><input type="checkbox" id="check-updates">自动检查新版本</label>

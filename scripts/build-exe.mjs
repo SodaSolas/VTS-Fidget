@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { inject } from 'postject';
 import { rcedit } from 'rcedit';
+import { sign } from '../installer/sign.mjs';
 
 process.chdir(path.join(path.dirname(fileURLToPath(import.meta.url)), '..'));
 if (process.platform !== 'win32') throw new Error('只能在 Windows 上打包');
@@ -39,6 +40,7 @@ execFileSync(path.join(process.env.WINDIR, 'Microsoft.NET/Framework64/v4.0.30319
   '/nologo', '/utf8output', '/codepage:65001', '/optimize', '/target:winexe', '/platform:x64',
   '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', '/win32icon:assets\\icon.ico', '/out:build\\tray.exe', 'build\\tray.cs',
 ], { stdio: 'inherit' });
+sign('build/tray.exe'); // 它会被打进 exe 里，要先签
 
 await build({
   entryPoints: ['server.mjs'], outfile: 'build/app.cjs',
@@ -63,4 +65,5 @@ await rcedit(exe, {
 await inject(exe, 'NODE_SEA_BLOB', fs.readFileSync('build/app.blob'), {
   sentinelFuse: 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2',
 });
+sign(exe); // 签完不能再改内容
 console.log(`${exe}  ${(fs.statSync(exe).size / 1024 / 1024).toFixed(1)} MB`);

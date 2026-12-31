@@ -220,6 +220,23 @@ test('用户拒绝授权后不再反复弹窗', async (t) => {
   assert.equal(app.runtime.vts.state, 'denied');
 });
 
+test('导出日志：规则、参数范围和录像都在，能拿回来重放，没有授权令牌', async (t) => {
+  const { mock, app, put, dataDir } = await setup(t);
+  await model(app);
+  await put([wink([{ id: 'a', type: 'hotkey', hotkeyID: 'hk-glasses' }])]);
+  mock.tracking.EyeOpenLeft = 0.1;
+  await until(() => mock.of('HotkeyTriggerRequest').length === 1, '触发');
+  const text = await (await fetch(`http://127.0.0.1:${app.port}/api/log`)).text();
+  assert.match(text, /state ready model=\S/);
+  assert.match(text, /fire wink：触发/);
+  assert.match(text, /^input:EyeOpenLeft\t0\.1\t[\d.]+\t0\.1$/m);
+  const { traces } = app.runtime.recent();
+  assert.equal(traces['input:EyeOpenLeft'].split(' ').length, traces.ms.split(' ').length);
+  assert.ok(text.includes('"input:EyeOpenRight": "'));
+  const token = fs.readFileSync(path.join(dataDir, 'token.txt'), 'utf8').trim();
+  assert.ok(token && !text.includes(token));
+});
+
 test('拒绝其他网页发来的请求', async (t) => {
   const { call } = await setup(t);
   assert.equal((await call('PUT', '/api/config', { config: {} }, { origin: 'https://evil.example' })).status, 403);

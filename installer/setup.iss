@@ -35,9 +35,60 @@ WizardImageFile=side-*.png
 UninstallDisplayIcon={app}\VTS-Fidget.exe
 OutputDir=..\dist
 OutputBaseFilename=VTS-Fidget-Setup-{#AppVersion}
+#ifdef Sign
+SignTool=saisaki
+#endif
 
 [Languages]
+; 跟着系统走。都对不上时用第一个，所以英文在前
+Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "zh"; MessagesFile: "compiler:Default.isl,zh-CN.isl"
+
+[CustomMessages]
+zh.MyWhere=装到哪里
+zh.MyBrowse=浏览
+zh.MyCancel=取消
+zh.MyTitle=安装 VTS-Fidget
+zh.MyAbout=版本 {#AppVersion}，约占 88 MB，只装给当前用户。
+zh.MyAboutRunning=版本 {#AppVersion}。VTS-Fidget 正在运行，安装时会先关掉它，你的规则都会留着。
+zh.MyInstall=安装
+zh.MyShortcut=在桌面放一个快捷方式
+zh.MyStillRunning=VTS-Fidget 还在运行
+zh.MyWillClose=点“继续”会先关掉它，再装新版本。你的规则都会留着。
+zh.MyNotYet=现在还不能安装
+zh.MyContinue=继续
+zh.MyInstalling=正在安装
+zh.MySeconds=几秒钟就好。
+zh.MyFinish=完成
+zh.MyInstalled=装好了
+zh.MyTray=它在右下角托盘里运行，右键图标可以退出。第一次连接时，在 VTube Studio 的弹窗里点“允许”。
+zh.MyOpenNow=现在打开
+zh.MyUnfinished=没有装完
+zh.MyDidNotQuit=VTS-Fidget 没有退出
+zh.MyRetry=VTS-Fidget 还在运行。请先退出它，再点“重试”。
+zh.MyDeleteData=要把你的规则和 VTube Studio 授权也删掉吗？%n选“否”会留着，以后重装还能接着用。
+en.MyWhere=Install to
+en.MyBrowse=Browse
+en.MyCancel=Cancel
+en.MyTitle=Install VTS-Fidget
+en.MyAbout=Version {#AppVersion}, about 88 MB, for the current user only.
+en.MyAboutRunning=Version {#AppVersion}. VTS-Fidget is running and will be closed first. Your rules are kept.
+en.MyInstall=Install
+en.MyShortcut=Add a desktop shortcut
+en.MyStillRunning=VTS-Fidget is running
+en.MyWillClose=Click Continue to close it and install the new version. Your rules are kept.
+en.MyNotYet=Can’t install yet
+en.MyContinue=Continue
+en.MyInstalling=Installing
+en.MySeconds=This takes a few seconds.
+en.MyFinish=Finish
+en.MyInstalled=Installed
+en.MyTray=It runs in the system tray. Right-click its icon to quit. The first time it connects, click Allow in VTube Studio.
+en.MyOpenNow=Open it now
+en.MyUnfinished=Not fully installed
+en.MyDidNotQuit=VTS-Fidget didn’t quit
+en.MyRetry=VTS-Fidget is still running. Quit it, then click Retry.
+en.MyDeleteData=Also delete your rules and VTube Studio authorization?%nChoose No to keep them for the next time you install.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -133,6 +184,12 @@ begin
   Result.SetBounds(ScaleX(LeftX), ScaleY(Y), ScaleX(ContentW), ScaleY(20));
 end;
 
+{ 见上面的 [CustomMessages] }
+function M(Name: String): String;
+begin
+  Result := CustomMessage('My' + Name);
+end;
+
 { 1 像素边框：外层是边框色，里层缩进一圈 }
 function MakeBox(X, Y, W, H: Integer; Border, Fill, Text: TColor): TButtonBox;
 begin
@@ -216,7 +273,7 @@ begin
   Sub.Height := ScaleY(80);
 
   DirLabel := MakeText(108, 9, Ink);
-  DirLabel.Caption := '装到哪里';
+  DirLabel.Caption := M('Where');
   PathBox := MakeBox(LeftX, 130, 246, 30, Line, clWhite, Ink);
   PathEdit := TNewEdit.Create(WizardForm);
   PathEdit.Parent := PathBox.Inner;
@@ -228,7 +285,7 @@ begin
   PathEdit.Text := WizardForm.DirEdit.Text;
   PathEdit.OnChange := @PathChange;
   Browse := MakeBox(LeftX + 254, 130, 66, 30, Line, clWhite, Ink);
-  Browse.Inner.Caption := '浏览';
+  Browse.Inner.Caption := M('Browse');
   Browse.Inner.OnClick := @BrowseClick;
 
   Check.Box := MakePanel(Skin, ScaleX(LeftX), 0, ScaleX(17), ScaleY(17), Soft);
@@ -248,7 +305,7 @@ begin
   Primary := MakeBox(LeftX + ContentW - 96, 254, 96, 32, Ink, Ink, clWhite);
   Primary.Inner.OnClick := @PrimaryClick;
   Secondary := MakeBox(LeftX + ContentW - 96 - 8 - 72, 254, 72, 32, Line, clWhite, Ink);
-  Secondary.Inner.Caption := '取消';
+  Secondary.Inner.Caption := M('Cancel');
   Secondary.Inner.OnClick := @SecondaryClick;
 
   { Windows 11：标题栏跟着变白；旧系统没有这个属性，保持原样 }
@@ -288,45 +345,45 @@ begin
 
   case PageID of
     wpSelectDir: begin
-      Title.Caption := '安装 VTS-Fidget';
-      Sub.Caption := '版本 {#AppVersion}，约占 88 MB，只装给当前用户。';
+      Title.Caption := M('Title');
+      Sub.Caption := M('About');
       if IsRunning(AddBackslash(PathEdit.Text) + 'VTS-Fidget.exe') then
-        Sub.Caption := '版本 {#AppVersion}。VTS-Fidget 正在运行，安装时会先关掉它，你的规则都会留着。';
-      Primary.Inner.Caption := '安装';
+        Sub.Caption := M('AboutRunning');
+      Primary.Inner.Caption := M('Install');
       if not TaskRead then begin
         TaskRead := True;
         { 第一次装默认勾上；升级时看桌面上现在有没有 }
-        ShowCheck(178, '在桌面放一个快捷方式',
+        ShowCheck(178, M('Shortcut'),
           not FileExists(AddBackslash(PathEdit.Text) + 'VTS-Fidget.exe') or
           FileExists(ExpandConstant('{autodesktop}\VTS-Fidget.lnk')));
         WizardForm.ActiveControl := WizardForm.NextButton;
       end else
-        ShowCheck(178, '在桌面放一个快捷方式', Check.On);
+        ShowCheck(178, M('Shortcut'), Check.On);
     end;
     wpPreparing: begin
       if WizardForm.PreparingYesRadio.Visible then begin
-        Title.Caption := 'VTS-Fidget 还在运行';
-        Sub.Caption := '点“继续”会先关掉它，再装新版本。你的规则都会留着。';
+        Title.Caption := M('StillRunning');
+        Sub.Caption := M('WillClose');
         WizardForm.PreparingYesRadio.Checked := True;
       end else begin
-        Title.Caption := '现在还不能安装';
+        Title.Caption := M('NotYet');
         Sub.Caption := WizardForm.PreparingLabel.Caption;
       end;
-      Primary.Inner.Caption := '继续';
+      Primary.Inner.Caption := M('Continue');
     end;
     wpInstalling: begin
-      Title.Caption := '正在安装';
-      Sub.Caption := '几秒钟就好。';
+      Title.Caption := M('Installing');
+      Sub.Caption := M('Seconds');
     end;
     wpFinished: begin
-      Primary.Inner.Caption := '完成';
+      Primary.Inner.Caption := M('Finish');
       if WizardForm.RunList.Items.Count > 0 then begin
         Finished := True;
-        Title.Caption := '装好了';
-        Sub.Caption := '它在右下角托盘里运行，右键图标可以退出。第一次连接时，在 VTube Studio 的弹窗里点“允许”。';
-        ShowCheck(124, '现在打开', True);
+        Title.Caption := M('Installed');
+        Sub.Caption := M('Tray');
+        ShowCheck(124, M('OpenNow'), True);
       end else begin
-        Title.Caption := '没有装完';
+        Title.Caption := M('Unfinished');
         Sub.Caption := WizardForm.FinishedLabel.Caption;
       end;
     end;
@@ -380,7 +437,7 @@ begin
   Relaunch := ExpandConstant('{param:relaunch|0}') = '1';
   AskToQuit();
   if Relaunch and IsRunning(ExpandConstant('{app}\VTS-Fidget.exe')) then
-    Result := 'VTS-Fidget 没有退出';
+    Result := M('DidNotQuit');
 end;
 
 procedure CurStepChanged(Step: TSetupStep);
@@ -408,7 +465,7 @@ begin
   Result := True;
   AskToQuit();
   while Result and IsRunning(ExpandConstant('{app}\VTS-Fidget.exe')) do
-    Result := SuppressibleMsgBox('VTS-Fidget 还在运行。请先退出它，再点“重试”。',
+    Result := SuppressibleMsgBox(M('Retry'),
       mbError, MB_RETRYCANCEL, IDCANCEL) = IDRETRY;
 end;
 
@@ -419,7 +476,7 @@ var
 begin
   Data := ExpandConstant('{app}\data');
   if (Step = usPostUninstall) and DirExists(Data) then
-    if SuppressibleMsgBox('要把你的规则和 VTube Studio 授权也删掉吗？' + #13#10 + '选“否”会留着，以后重装还能接着用。',
+    if SuppressibleMsgBox(M('DeleteData'),
       mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
     begin
       DelTree(Data, True, True, True);

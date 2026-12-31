@@ -2,17 +2,21 @@
 
 # VTS-Fidget
 
+中文 | [English](https://github.com/SodaSolas/VTS-Fidget/blob/main/README.en.md)
+
 VTube Studio 插件。检测 1~3 个参数，条件满足后触发热键、打开表情、放出道具，或改写指定参数。不会调阈值也没关系，把动作做三遍给它看就行。
+
+界面和安装程序有中文和英文，第一次打开时跟着 Windows 的语言走，之后点左上角的“English”或“中文”随时切换。
 
 ## 使用
 
 1. 到 [Releases](https://github.com/SodaSolas/VTS-Fidget/releases/latest) 下载 `VTS-Fidget-Setup-版本号.exe` 并安装，不需要管理员权限。不想安装就下载 `VTS-Fidget.exe`，放进一个文件夹直接双击。只支持 64 位 Windows 10 和 11。
 2. 在 VTube Studio 设置里打开插件 API，默认端口 8001。
 3. 打开 VTS-Fidget，浏览器会显示配置界面 `http://localhost:8787`。它在右下角托盘里运行，关掉网页不影响；双击图标重新打开界面，右键可以退出。
-4. 第一次连接时，在 VTube Studio 的弹窗里点“允许”。
-5. 新建规则，改动会自动保存。
+4. 第一次打开时，页面上方有引导，带你连上 VTube Studio、做一条规则、选触发什么，再做一次看看。做成一步才进下一步。不想看就点“跳过引导”，以后在设置里点“重新看引导”。
+5. VTube Studio 弹窗问要不要让插件连接时，点“允许”。规则的改动会自动保存。
 
-程序没有数字签名，第一次安装或运行时 Windows 可能会拦一下，点“更多信息”再点“仍要运行”。
+程序用的是自签名证书（`CN=Saisaki`），Windows 不认识它，第一次安装或运行时可能会拦一下，点“更多信息”再点“仍要运行”。
 
 想从源码运行：装 Node.js 22 以上，双击 `start.bat`。没开 VTube Studio 时可以用 `npm run demo` 试界面。
 
@@ -21,6 +25,10 @@ VTube Studio 插件。检测 1~3 个参数，条件满足后触发热键、打�
 启动后和每隔 12 小时，它会到 GitHub 查一次有没有新版本，查到了在左上角提示。点“更新”才会下载和安装，大约十秒后自动重新打开，规则和授权都留着；这十秒里规则不生效，别在直播中途点。不想让它联网检查，在设置里关掉“自动检查新版本”。
 
 Windows 设置里开了代理时，检查和下载会走代理。1.1.0 还没有这个功能，要手动下载一次新版安装。
+
+## 出了问题
+
+在设置里点“导出日志”，把得到的文本文件发给作者，或贴到 [Issues](https://github.com/SodaSolas/VTS-Fidget/issues)（Issues 是公开的）。里面有系统版本、规则、模型名、热键名、最近五分钟各个参数的范围，以及规则用到的参数最近一分钟的数值。授权令牌和 Windows 用户名不会写进去，插件也不会自己上传。界面打不开时，日志在程序旁边的 `data/log.txt`。
 
 ## 示范录制
 
@@ -73,7 +81,7 @@ VTube Studio 的 API 只允许写入输入参数，不能直接写 `ParamCheek` 
 
 ## 开发
 
-`npm test` 运行测试。`npm install && npm run build` 打包 `dist/VTS-Fidget.exe`，`npm run build:setup` 再做成安装包（需要 [Inno Setup 6](https://jrsoftware.org/isinfo.php)）。发布时把 `dist` 里的 `update.json` 和两个 exe 一起上传，漏了它，旧版就收不到更新。`lib/engine.mjs` 是规则状态机，`lib/vts.mjs` 是 API 客户端，`lib/history.mjs` 负责录像和回放，`lib/learn.mjs` 是示范录制的识别算法，`lib/runtime.mjs` 把它们接起来，`lib/update.mjs` 查新版本和下载，`lib/install.mjs` 负责装上，`installer/tray.cs` 是托盘图标，`lib/app.mjs` 是本机 HTTP 服务。
+`npm test` 运行测试。`npm install && npm run build` 打包 `dist/VTS-Fidget.exe`，`npm run build:setup` 再做成安装包（需要 [Inno Setup 6](https://jrsoftware.org/isinfo.php)）。证书库里有 `CN=Saisaki` 的代码签名证书时会自动签名，没有就不签。发布时把 `dist` 里的 `update.json` 和两个 exe 一起上传，漏了它，旧版就收不到更新。`lib/engine.mjs` 是规则状态机，`lib/vts.mjs` 是 API 客户端，`lib/history.mjs` 负责录像和回放，`lib/learn.mjs` 是示范录制的识别算法，`lib/runtime.mjs` 把它们接起来，`lib/update.mjs` 查新版本和下载，`lib/install.mjs` 负责装上，`installer/tray.cs` 是托盘图标，`lib/app.mjs` 是本机 HTTP 服务，`lib/log.mjs` 记日志，`public/guide.js` 是第一次使用的引导，`public/en.js` 是英文界面的词表，漏翻一句测试就会报错。
 
 ## 作者
 

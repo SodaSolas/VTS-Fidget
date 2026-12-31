@@ -1,27 +1,29 @@
 // 可搜索的选择框：页面上看是一段带下划线的字，点开后输入文字筛选。
 // 同一时间只会开一个，浮层挂在 body 上，不随规则区重建。
 
-/** 常用参数的中文说明，既显示也参与搜索。没列到的只能按英文名搜。 */
-const HINTS = {
-  EyeOpenLeft: '左眼睁开', EyeOpenRight: '右眼睁开',
-  EyeLeftX: '左眼珠左右', EyeLeftY: '左眼珠上下', EyeRightX: '右眼珠左右', EyeRightY: '右眼珠上下',
-  MouthOpen: '张嘴', MouthSmile: '微笑嘴角', MouthX: '嘴左右', TongueOut: '吐舌头', CheekPuff: '鼓脸',
-  Brows: '眉毛', BrowLeftY: '左眉高低', BrowRightY: '右眉高低', FaceAngry: '生气',
-  FaceAngleX: '左右转头', FaceAngleY: '上下点头', FaceAngleZ: '歪头',
-  FacePositionX: '脸左右位置', FacePositionY: '脸上下位置', FacePositionZ: '脸远近',
-  MousePositionX: '鼠标左右', MousePositionY: '鼠标上下',
-  VoiceVolume: '麦克风音量', VoiceFrequency: '麦克风音高', VoiceSilence: '麦克风静音',
-  VoiceVolumePlusMouthOpen: '音量加张嘴', VoiceFrequencyPlusMouthSmile: '音高加微笑',
-  HandLeftFound: '检测到左手', HandRightFound: '检测到右手', BothHandsFound: '检测到双手',
-  HandDistance: '双手距离', HandLeftOpen: '左手张开', HandRightOpen: '右手张开',
-  ParamAngleX: '左右转头', ParamAngleY: '上下点头', ParamAngleZ: '歪头',
-  ParamEyeLOpen: '左眼睁开', ParamEyeROpen: '右眼睁开', ParamEyeLSmile: '左眼笑', ParamEyeRSmile: '右眼笑',
-  ParamEyeBallX: '眼珠左右', ParamEyeBallY: '眼珠上下',
-  ParamMouthOpenY: '张嘴', ParamMouthForm: '嘴型', ParamCheek: '脸红', ParamBreath: '呼吸',
-  ParamBodyAngleX: '身体左右转', ParamBodyAngleY: '身体前后', ParamBodyAngleZ: '身体歪斜',
-};
+import { t } from './i18n.js';
 
-export const hintOf = (name) => HINTS[name] ?? '';
+/** 常用参数的说明，既显示也参与搜索。没列到的只能按参数名搜。 */
+const hints = () => ({
+  EyeOpenLeft: t('左眼睁开'), EyeOpenRight: t('右眼睁开'),
+  EyeLeftX: t('左眼珠左右'), EyeLeftY: t('左眼珠上下'), EyeRightX: t('右眼珠左右'), EyeRightY: t('右眼珠上下'),
+  MouthOpen: t('张嘴'), MouthSmile: t('微笑嘴角'), MouthX: t('嘴左右'), TongueOut: t('吐舌头'), CheekPuff: t('鼓脸'),
+  Brows: t('眉毛'), BrowLeftY: t('左眉高低'), BrowRightY: t('右眉高低'), FaceAngry: t('生气'),
+  FaceAngleX: t('左右转头'), FaceAngleY: t('上下点头'), FaceAngleZ: t('歪头'),
+  FacePositionX: t('脸左右位置'), FacePositionY: t('脸上下位置'), FacePositionZ: t('脸远近'),
+  MousePositionX: t('鼠标左右'), MousePositionY: t('鼠标上下'),
+  VoiceVolume: t('麦克风音量'), VoiceFrequency: t('麦克风音高'), VoiceSilence: t('麦克风静音'),
+  VoiceVolumePlusMouthOpen: t('音量加张嘴'), VoiceFrequencyPlusMouthSmile: t('音高加微笑'),
+  HandLeftFound: t('检测到左手'), HandRightFound: t('检测到右手'), BothHandsFound: t('检测到双手'),
+  HandDistance: t('双手距离'), HandLeftOpen: t('左手张开'), HandRightOpen: t('右手张开'),
+  ParamAngleX: t('左右转头'), ParamAngleY: t('上下点头'), ParamAngleZ: t('歪头'),
+  ParamEyeLOpen: t('左眼睁开'), ParamEyeROpen: t('右眼睁开'), ParamEyeLSmile: t('左眼笑'), ParamEyeRSmile: t('右眼笑'),
+  ParamEyeBallX: t('眼珠左右'), ParamEyeBallY: t('眼珠上下'),
+  ParamMouthOpenY: t('张嘴'), ParamMouthForm: t('嘴型'), ParamCheek: t('脸红'), ParamBreath: t('呼吸'),
+  ParamBodyAngleX: t('身体左右转'), ParamBodyAngleY: t('身体前后'), ParamBodyAngleZ: t('身体歪斜'),
+});
+
+export const hintOf = (name) => hints()[name] ?? '';
 
 const el = (tag, cls, text = '') => Object.assign(document.createElement(tag), { className: cls, textContent: text });
 let current = null; // {close}
@@ -41,7 +43,7 @@ export function picker(value, groups, opts) {
   const chosen = groups.flatMap((g) => g.items).find(([v]) => v === value);
   const button = el('button', `pick ${opts.cls ?? ''} ${value ? '' : 'todo'}`, value ? chosen?.[1] ?? opts.missing : opts.placeholder);
   button.type = 'button';
-  button.setAttribute('aria-label', `${opts.label}：${button.textContent}`);
+  button.setAttribute('aria-label', t`${opts.label}：${button.textContent}`);
   button.setAttribute('aria-haspopup', 'listbox');
   button.addEventListener('click', () => open(button, value, groups, opts));
   return button;
@@ -50,11 +52,11 @@ export function picker(value, groups, opts) {
 function open(anchor, value, groups, opts) {
   current?.close();
   const box = el('div', 'picker');
-  const input = Object.assign(el('input'), { type: 'text', placeholder: '搜索', autocomplete: 'off', spellcheck: false });
+  const input = Object.assign(el('input'), { type: 'text', placeholder: t('搜索'), autocomplete: 'off', spellcheck: false });
   const list = el('div', 'options');
   list.id = 'picker-options';
   list.setAttribute('role', 'listbox');
-  for (const [k, v] of Object.entries({ role: 'combobox', 'aria-expanded': 'true', 'aria-controls': list.id, 'aria-label': `搜索${opts.label}` })) input.setAttribute(k, v);
+  for (const [k, v] of Object.entries({ role: 'combobox', 'aria-expanded': 'true', 'aria-controls': list.id, 'aria-label': t`搜索${opts.label}` })) input.setAttribute(k, v);
   box.append(input, list);
 
   let options = []; // [{value, node}]，只含当前可选的
@@ -96,7 +98,7 @@ function open(anchor, value, groups, opts) {
       if (g.group) list.append(el('div', 'group', g.group));
       for (const item of items) addOption(item, list);
     }
-    if (!options.length) list.append(el('div', 'none', words.length ? '没有匹配的' : '现在没有可选的'));
+    if (!options.length) list.append(el('div', 'none', words.length ? t('没有匹配的') : t('现在没有可选的')));
     if (opts.extra) addOption(opts.extra, list);
     const at = words.length ? 0 : options.findIndex((o) => o.value === value);
     list.scrollTop = 0;

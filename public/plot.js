@@ -1,4 +1,6 @@
 // 画图与拖动阈值。横坐标一律用 0~1 的比例，由调用方换算时间。
+import { t } from './i18n.js';
+
 import { h } from './dom.js';
 
 const PAD = 6;
@@ -108,7 +110,7 @@ export function dragThreshold(canvas, c, [lo, hi], { onmove, ondone }) {
     c[dragging] = v;
     onmove(dragging, v);
   };
-  canvas.title = '上下拖动，调整阈值';
+  canvas.title = t('上下拖动，调整阈值');
   canvas.addEventListener('pointerdown', (e) => {
     const v = valueAt(e);
     dragging = isRange(c) && Math.abs(v - c.value2) < Math.abs(v - c.value) ? 'value2' : 'value';
