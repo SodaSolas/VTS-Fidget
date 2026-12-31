@@ -1,11 +1,12 @@
 import { call, h } from './dom.js';
 import { connectView, guideBar, guideStep, guideText } from './guide.js';
 import { getLang, setLang, t, tr } from './i18n.js';
-import { grouped, isGrouped, joinOf, joinText, moveGroup, neverReleases, removeCondition, switchJoin } from './logic.js';
+import { grouped, isGrouped, isState, joinOf, joinText, moveGroup, neverReleases, removeCondition, stateNames, switchJoin } from './logic.js';
 import { picker, pickerIsOpen, whenPickerCloses } from './picker.js';
 import { dragThreshold, isRange, plotSpans, plotValue, readColors, shifted, shiftedText } from './plot.js';
 import { createRecorder } from './record.js';
 import { createReplay, parseLog } from './replay.js';
+import { fromText, toText } from './share.js';
 
 const $ = (id) => document.getElementById(id);
 const uid = () => crypto.randomUUID();
@@ -108,8 +109,9 @@ function inputGroups(prefix = '') {
   return [{ group: t('面捕与输入参数'), items: items(false) }, { group: t('自定义参数'), items: items(true) }];
 }
 
+const infoOf = (c) => (isState(c) ? { min: 0, max: 1 } : catalog[c.source].find((x) => x.name === c.param));
 function rangeOf(c) {
-  const p = catalog[c.source].find((x) => x.name === c.param);
+  const p = infoOf(c);
   const pts = [p?.min ?? 0, p?.max ?? 1, c.value, ...(isRange(c) ? [c.value2] : [])];
   const lo = Math.min(...pts);
   const hi = Math.max(...pts);
@@ -189,9 +191,12 @@ function record() {
 }
 
 // ---------- 条件 ----------
+const LOST_HOLD_MS = 3000;
 function conditionView(rule, c, i) {
   const key = c.param && `${c.source}:${c.param}`;
+  const state = isState(c);
   const params = [
+    { group: t('状态'), items: Object.entries(stateNames()).map(([v, text]) => [`state:${v}`, text]) },
     ...inputGroups('input:'),
     { group: t('Live2D 参数（模型输出）'), items: byName(catalog.live2d).map((n) => [`live2d:${n}`, n]) },
   ];
@@ -203,7 +208,7 @@ function conditionView(rule, c, i) {
 
   // 过程中只改数字、画面和回放次数，松手才保存
   const [, hi] = rangeOf(c);
-  dragThreshold(canvas, c, rangeOf(c), {
+  if (!state) dragThreshold(canvas, c, rangeOf(c), {
     onmove: (which, v) => { c.rest = null; (which === 'value' ? first : second).value = v; askReplay(rule); },
     ondone: () => change(() => {}),
   });
@@ -212,8 +217,8 @@ function conditionView(rule, c, i) {
   const join = i > 0 && (rule.logic === 'sequence' ? t('然后')
     : select(joinOf(rule, i), ['and', 'or'].map((v) => [v, joinText(v)]), () => change(() => switchJoin(rule, i)), t('和上一条的关系')));
 
-  const known = catalog[c.source].find((x) => x.name === c.param);
-  const stuck = known && known.max > known.min && neverReleases(c, known.min, known.max)
+  const known = infoOf(c);
+  const stuck = !state && known && known.max > known.min && neverReleases(c, known.min, known.max)
     && h('p', { class: 'stuck' }, t`这条满足以后松不开：${c.param} 只在 ${known.min} 到 ${known.max} 之间变，加上回差就出不去了。把回差改小，或者挪一下阈值。`);
 
   const el = h('div', { class: 'track' },
@@ -223,20 +228,22 @@ function conditionView(rule, c, i) {
         placeholder: t('选择参数'), label: t`条件 ${i + 1} 的参数`, cls: 'param', missing: t`${c.param}（当前没有）`,
         onpick: (v) => change(() => {
           const at = v.indexOf(':');
-          c.source = v.slice(0, at);
-          c.param = v.slice(at + 1);
-          c.rest = null;
+          const [source, param] = [v.slice(0, at), v.slice(at + 1)];
+          if (source === 'state' || state) Object.assign(c, newCondition({ tied: c.tied }), source === 'state' && { margin: 0 });
+          Object.assign(c, { source, param, rest: null });
+          // 低头、挡一下脸都会丢一小会儿，默认的 100 毫秒太短
+          if (param === 'FaceLost' && source === 'state' && rule.holdMs === 100) rule.holdMs = LOST_HOLD_MS;
         }),
       }),
-      select(c.op, [['gt', t('大于')], ['lt', t('小于')], ['between', t('介于')], ['outside', t('超出')]], (v) => change(() => {
+      !state && [select(c.op, [['gt', t('大于')], ['lt', t('小于')], ['between', t('介于')], ['outside', t('超出')]], (v) => change(() => {
         c.op = v;
         if (isRange(c) && c.value2 <= c.value) c.value2 = hi;
       }), t('比较方式')),
-      first, second && t('到'), second,
+      first, second && t('到'), second],
       h('div', { class: 'minor' },
-        h('label', { title: t('满足之后，要往回超过这个量才算不满足，防止在阈值附近抖动') }, t('回差 '),
+        !state && h('label', { title: t('满足之后，要往回超过这个量才算不满足，防止在阈值附近抖动') }, t('回差 '),
           number(c.margin, (v) => change(() => { c.margin = v; }), t('回差'), { min: 0 })),
-        h('label', { class: 'not', title: t('反过来：没有这样才算满足，例如“没有歪头”。参数没有数据时不算') }, not, t('没有才算')),
+        !state && h('label', { class: 'not', title: t('反过来：没有这样才算满足，例如“没有歪头”。参数没有数据时不算') }, not, t('没有才算')),
         moved,
         h('button', { class: 'text', onclick: () => change(() => removeCondition(rule, i)) }, t('移除'))),
       stuck),
@@ -247,7 +254,7 @@ function conditionView(rule, c, i) {
     el,
     update(value, met) {
       const ok = typeof value === 'number';
-      reading.textContent = ok ? value.toFixed(Math.abs(value) >= 100 ? 0 : 2) : c.param ? t('没有数据') : '';
+      reading.textContent = ok && state ? (value > 0.5 ? t('是') : t('否')) : ok ? value.toFixed(Math.abs(value) >= 100 ? 0 : 2) : c.param ? t('没有数据') : '';
       reading.classList.toggle('none', !ok);
       el.classList.toggle('hit', met === true);
       moved.textContent = shiftedText(c, shiftOf(rule, i));
@@ -353,6 +360,8 @@ const templates = () => [
     newCondition({ param: 'EyeOpenLeft', op: 'gt', value: 0.8 }),
     newCondition({ param: 'EyeOpenRight', op: 'gt', value: 0.8 }),
     newCondition({ param: 'MouthOpen', op: 'gt', value: 0.5 })], 200)],
+  [t('待机'), t('镜头里没有人脸时，例如离开座位'), () => newRule(t('待机'), [
+    newCondition({ source: 'state', param: 'FaceLost', margin: 0 })], LOST_HOLD_MS)],
   [t('鼠标移到右侧'), t('不用摄像头，适合先试试效果'), () => newRule(t('鼠标移到右侧'), [
     newCondition({ param: 'MousePositionX', op: 'gt', value: 0.6 })], 100)],
   [t('空白规则'), t('自己选参数'), () => newRule(t('新规则'), [newCondition()], 100)],
@@ -697,11 +706,42 @@ function download(blob, name) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-const exportRules = (rules) => {
-  const text = JSON.stringify({ app: 'VTS-Fidget', version: 1, rules }, null, 2);
-  download(new Blob([text], { type: 'application/json' }), 'vts-fidget-rules.json');
-};
+// ---------- 导入导出 ----------
+let exporting = []; // 导出窗口里可选的规则
+const chosenRules = () => ($('export-which').value === 'all' ? exporting : [exporting[$('export-which').value]]);
+async function fillExport() {
+  const rules = chosenRules();
+  const text = await toText(rules);
+  if (rules.length === chosenRules().length && rules[0] === chosenRules()[0]) $('export-text').value = text; // 等的时候可能又换了
+}
+function exportRules(rules) {
+  if (!rules.length) { toast(t('还没有规则可以导出')); return; }
+  exporting = structuredClone(rules);
+  $('export-which').replaceChildren(new Option(t`全部 ${rules.length} 条`, 'all'), ...rules.map((r, i) => new Option(r.name || t('未命名规则'), i)));
+  $('export-text').value = '';
+  $('settings').close();
+  $('export-dialog').showModal();
+  fillExport().catch((err) => toast(t`没有导出：${err.message}`));
+}
 $('export').onclick = () => exportRules(config.rules);
+$('export-which').onchange = () => fillExport().catch((err) => toast(t`没有导出：${err.message}`));
+$('export-text').onfocus = () => $('export-text').select();
+$('export-copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($('export-text').value);
+  } catch { // 浏览器不给用剪贴板时，选中让用户自己复制
+    $('export-text').focus();
+    toast(t('浏览器没有让自动复制，已经选中整段，按 Ctrl+C 复制'));
+    return;
+  }
+  $('export-dialog').close();
+  toast(t('复制好了，发给对方粘贴就行'));
+};
+$('export-file').onclick = () => {
+  const text = JSON.stringify({ app: 'VTS-Fidget', version: 1, rules: chosenRules() }, null, 2);
+  download(new Blob([text], { type: 'application/json' }), 'vts-fidget-rules.json');
+  $('export-dialog').close();
+};
 $('export-log').onclick = async () => {
   try {
     const res = await fetch('/api/log');
@@ -722,31 +762,37 @@ $('log-file').onchange = async () => {
     render();
   } catch (err) { toast(t`没有打开：${err.message}`); }
 };
-$('import').onclick = () => $('import-file').click();
+$('import').onclick = () => {
+  $('import-text').value = '';
+  $('import-error').textContent = '';
+  $('settings').close();
+  $('import-dialog').showModal();
+  $('import-text').focus();
+};
+$('import-pick').onclick = () => $('import-file').click();
+$('import-ok').onclick = () => importRules($('import-text').value);
 $('import-file').onchange = async () => {
   const [file] = $('import-file').files;
   $('import-file').value = '';
-  if (!file) return;
+  if (file) importRules(await file.text());
+};
+async function importRules(text) {
   try {
-    const data = JSON.parse(await file.text());
-    if (data?.app !== 'VTS-Fidget' || !Array.isArray(data.rules)) throw new Error(t('这不是 VTS-Fidget 导出的规则文件'));
+    if (!text.trim()) throw new Error(t('先把字符串粘贴进来，或者选择文件'));
     let lost = 0;
-    const rules = data.rules.map((r) => {
+    const rules = (await fromText(text)).map((r) => {
       const rule = { ...r, id: uid(), actions: (r.actions ?? []).map((a) => ({ ...a, id: uid() })) };
       for (const a of rule.actions) lost += rematch(a);
       if (rule.modelID && rule.modelID !== state.model.id) Object.assign(rule, { modelID: '', modelName: '' });
       return rule;
     });
-    if (!rules.length) throw new Error(t('文件里没有规则'));
     config.rules.push(...rules);
-    $('settings').close();
+    $('import-dialog').close();
     open(rules[0].id);
     save();
     toast(t`导入了 ${rules.length} 条规则${lost ? t`，其中 ${lost} 个热键或表情在当前模型里没有同名的，要重新选` : ''}`);
-  } catch (err) {
-    toast(t`没有导入：${err instanceof SyntaxError ? t('文件内容不是有效的规则') : err.message}`);
-  }
-};
+  } catch (err) { $('import-error').textContent = t`没有导入：${err.message}`; }
+}
 /** 热键编号每个模型都不同，换到当前模型时按名字对应。返回 1 表示没对上。 */
 function rematch(a) {
   if (!state.model.loaded) return 0;

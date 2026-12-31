@@ -30,7 +30,7 @@ If Windows is set to use a proxy, checks and downloads go through it. Version 1.
 
 In the settings, click **Export log** and send the text file to the author, or post it in [Issues](https://github.com/SodaSolas/VTS-Fidget/issues) (which are public). It contains your Windows version, rules, model name, hotkey names, the range of each parameter over the last five minutes, and the last minute of values for the parameters your rules use. Your authorization token and Windows user name are left out, and the plugin never uploads the log itself. If the page won't open, the log is in `data/log.txt` next to the program.
 
-To look at a log someone sent you, click **Open log** in the settings. It shows the curves for the last minute before the export and how often each rule would trigger. Drag the thresholds until you're happy, click **Export the adjusted rules** and send the file back for them to import. Opening a log never changes your own rules.
+To look at a log someone sent you, click **Open log** in the settings. It shows the curves for the last minute before the export and how often each rule would trigger. Drag the thresholds until you're happy, click **Export the adjusted rules** and send the text back for them to import. Opening a log never changes your own rules.
 
 ## Recording a motion
 
@@ -43,7 +43,7 @@ Click **Record a motion**. It takes about 19 seconds: relax for a few seconds, t
 
 ## Rules
 
-**Conditions** can use input parameters (face tracking, mouse, microphone, custom parameters) or Live2D parameters (what the model actually outputs). With several conditions, choose whether all must be met, any one is enough, or they must be met in order, such as tilting your head and then opening your mouth. With three conditions you can mix "and" and "or". The two joined by the bracket on the left count as one group, for example left eye closed and [mouth open or head tilted]. To move the bracket, choose "every group below is met" or "any group below is met" next to **When**.
+**Conditions** can use input parameters (face tracking, mouse, microphone, custom parameters), Live2D parameters (what the model actually outputs), or whether a face is detected. With several conditions, choose whether all must be met, any one is enough, or they must be met in order, such as tilting your head and then opening your mouth. With three conditions you can mix "and" and "or". The two joined by the bracket on the left count as one group, for example left eye closed and [mouth open or head tilted]. To move the bracket, choose "every group below is met" or "any group below is met" next to **When**.
 
 | Setting | What it does |
 | --- | --- |
@@ -64,7 +64,7 @@ The line under the graphs, "Would have fired in the last…", shows how often th
 - **Drop in item**: adds one item when the conditions are met and removes it when they end. Items you added yourself are left alone.
 - **Write parameter**: keeps changing a parameter while the rule is active. "Set to" replaces the tracked value; "add" adds to it.
 
-**Import and export** are in the settings. Imported hotkeys are matched to the current model by name. Any that can't be matched have to be chosen again.
+**Import and export** are in the settings. **Export rules** gives you a piece of text: click **Copy**, send it, and the other person pastes it under **Import rules**. You can export just one rule, or save a file instead. Imported rules are added after your own and never overwrite them. Imported hotkeys are matched to the current model by name. Any that can't be matched have to be chosen again.
 
 ## Controlling a Live2D parameter directly
 
@@ -79,7 +79,8 @@ VTube Studio's API only lets plugins write input parameters, not Live2D paramete
 - When several rules set the same parameter, the one higher in the list wins.
 - If you "add" to a custom parameter that nothing else is writing, VTube Studio starts from 0, not from the default value.
 - Only one plugin can override a parameter at a time. If another plugin has it, the log says so.
-- Rules pause when your face is lost. You can turn this off in the settings. If no face has been seen since connecting, rules don't pause, so mouse-only, microphone-only or API-fed setups work. If you turn the camera off partway and switch to the mouse, click **Reconnect** in the settings.
+- To trigger something when you leave the camera, such as a standby expression, choose **Standby** when you create a rule, or pick **No face detected** as the condition. By default it counts after 3 seconds and ends as soon as you're back. If other software feeds in tracking through the API, no face means the face parameters haven't moved for 3 seconds.
+- Rules pause when your face is lost, except those that use **No face detected**. You can turn this off in the settings. If no face has been seen since connecting, rules don't pause, so mouse-only, microphone-only or API-fed setups work. If you turn the camera off partway and switch to the mouse, click **Reconnect** in the settings.
 - Revoking the plugin's permission in VTube Studio also deletes the custom parameters it created.
 
 Settings are in `data/config.json` next to the program, and the authorization token is in `data/token.txt`. Don't share the token. The installer's default location is `%LOCALAPPDATA%\Programs\VTS-Fidget`. Upgrading keeps this data, and uninstalling asks whether to delete it.

@@ -45,7 +45,7 @@ aside header { padding: 20px 20px 18px; }
 #conn.bad { color: var(--ink); }
 #update { margin-top: 14px; font-size: 13px; }
 #update .row { align-items: center; margin: 4px 0; }
-#update a { color: var(--soft); text-underline-offset: 4px; }
+#update a, #version a { color: var(--soft); text-underline-offset: 4px; }
 #update a:hover { color: var(--ink); }
 nav { overflow-y: auto; flex: 0 1 auto; }
 #list li { display: flex; align-items: center; }
@@ -193,6 +193,7 @@ main { padding: 26px clamp(20px, 3.2vw, 60px) 40px; }
 
 dialog { border: 1px solid var(--ink); border-radius: 4px; background: var(--bg); color: var(--ink); width: min(420px, calc(100vw - 32px)); padding: 22px 24px; }
 dialog::backdrop { background: rgb(0 0 0 / .45); }
+dialog textarea { width: 100%; margin-top: 12px; padding: 8px 10px; font: 13px/1.5 ui-monospace, Consolas, monospace; color: var(--ink); background: var(--side); border: 1px solid var(--line); border-radius: 0; resize: vertical; word-break: break-all; }
 dialog h2 { font-size: 20px; margin-bottom: 8px; }
 .field { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 7px 0; }
 .field input { width: 170px; background: var(--bg); border: 1px solid var(--line); border-radius: 3px; padding: 5px 8px; }

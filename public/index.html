@@ -39,16 +39,36 @@
     <label class="field">VTube Studio 端口<input id="port" type="number" min="1" max="65535"></label>
     <label class="field">每秒检测次数<input id="hz" type="number" min="5" max="50"></label>
     <label class="tick"><input type="checkbox" id="face">人脸丢失时暂停规则</label>
-    <p class="note">连接后没出现过人脸就不会暂停，只用鼠标或麦克风时不受影响。</p>
+    <p class="note">连接后没出现过人脸就不会暂停，只用鼠标或麦克风时不受影响。条件里用了“没有检测到人脸”的规则也不会暂停。</p>
     <div class="row"><button type="button" id="export">导出规则</button><button type="button" id="import">导入规则</button><button type="button" id="reload">重新读取热键和道具</button><button type="button" id="show-guide">重新看引导</button><button type="button" id="export-log">导出日志</button><button type="button" id="open-log">打开日志</button></div>
     <p class="note">出了问题，把导出的日志发给作者。里面有规则、模型名和动作参数的数值，没有授权令牌和 Windows 用户名。别人发来的日志，点“打开日志”能看到曲线。</p>
     <input type="file" id="log-file" accept=".txt,text/plain" hidden>
-    <input type="file" id="import-file" accept=".json,application/json" hidden>
+    <input type="file" id="import-file" accept=".json,.txt,application/json,text/plain" hidden>
     <div id="version" hidden>
       <label class="tick"><input type="checkbox" id="check-updates">自动检查新版本</label>
-      <p class="note"><span id="version-text" role="status"></span> <button type="button" class="text" id="check-now">现在检查</button></p>
+      <p class="note"><span id="version-text" role="status"></span> <button type="button" class="text" id="check-now">现在检查</button> <a href="https://github.com/SodaSolas/VTS-Fidget" target="_blank" rel="noreferrer">作者 Saisaki</a></p>
     </div>
     <div class="row end"><button type="button" id="quit">退出插件</button><button type="button" id="reconnect">重新连接</button><button class="go">完成</button></div>
+  </form>
+</dialog>
+
+<dialog id="export-dialog">
+  <form method="dialog">
+    <h2>导出规则</h2>
+    <label class="field">导出哪些<select id="export-which"></select></label>
+    <textarea id="export-text" readonly rows="6" spellcheck="false" aria-label="规则字符串"></textarea>
+    <p class="note">把整段发给对方，对方在“导入规则”里粘贴就行。里面有规则和模型名，没有授权令牌。</p>
+    <div class="row end"><button>关闭</button><button type="button" id="export-file">存成文件</button><button type="button" class="go" id="export-copy">复制</button></div>
+  </form>
+</dialog>
+
+<dialog id="import-dialog">
+  <form method="dialog">
+    <h2>导入规则</h2>
+    <textarea id="import-text" rows="6" spellcheck="false" aria-label="规则字符串" placeholder="把收到的整段字符串粘贴到这里"></textarea>
+    <p class="note">会加在现有规则后面，不会覆盖。</p>
+    <p class="error" id="import-error" role="alert"></p>
+    <div class="row end"><button>取消</button><button type="button" id="import-pick">选择文件</button><button type="button" class="go" id="import-ok">导入</button></div>
   </form>
 </dialog>
 

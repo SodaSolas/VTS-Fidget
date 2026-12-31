@@ -2,6 +2,10 @@
 import { h } from './dom.js';
 import { t } from './i18n.js';
 
+/** 不是参数、只有“是”和“否”的条件。数值由 lib/runtime.mjs 给出 */
+export const stateNames = () => ({ FaceLost: t('没有检测到人脸'), FaceFound: t('检测到人脸') });
+export const isState = (c) => c.source === 'state';
+
 /** 第 i 条和上一条的关系：and | or。括在一组里的，和组外的关系相反 */
 export const joinOf = (rule, i) => ((rule.logic === 'any') !== Boolean(rule.conditions[i].tied) ? 'or' : 'and');
 export const joinText = (join) => ({ and: t('并且'), or: t('或者') }[join]);

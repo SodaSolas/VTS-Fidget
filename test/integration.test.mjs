@@ -129,6 +129,38 @@ test('人脸丢失会结束规则；断线重连后关掉遗留表情', async (t
   await until(() => !mock.expressions['blush.exp3.json'], '重连后关闭', 8000);
 });
 
+const away = (over = {}) => ({
+  id: 'away', name: '待机', holdMs: 400, cooldownMs: 0, conditions: [{ source: 'state', param: 'FaceLost' }],
+  actions: [{ id: 'z', type: 'expression', file: 'angry.exp3.json' }], ...over,
+});
+
+test('没有检测到人脸：离开够久才触发，别的规则照样暂停，回来就结束', async (t) => {
+  const { mock, app, put } = await setup(t);
+  await model(app);
+  await put([away(), wink([{ id: 'a', type: 'expression', file: 'blush.exp3.json' }])]);
+  mock.tracking.EyeOpenLeft = 0.1;
+  await until(() => mock.expressions['blush.exp3.json'], '平时的规则');
+  assert.equal(mock.expressions['angry.exp3.json'], false);
+  mock.face = false;
+  await until(() => app.runtime.status.away.phase === 'arming', '开始计时');
+  assert.equal(mock.expressions['angry.exp3.json'], false, '还没到时间');
+  await until(() => mock.expressions['angry.exp3.json'], '待机表情');
+  assert.equal(mock.expressions['blush.exp3.json'], false, '平时的规则暂停');
+  mock.face = true;
+  await until(() => !mock.expressions['angry.exp3.json'] && mock.expressions['blush.exp3.json'], '回来后恢复');
+});
+
+test('没有检测到人脸：一直没开面捕也算；其他软件在喂面捕时不算', async (t) => {
+  const { mock, app, put } = await setup(t, (m) => { m.face = false; });
+  await model(app);
+  await put([away({ holdMs: 0 })]);
+  await until(() => mock.expressions['angry.exp3.json'], '没开面捕');
+  mock.performer = () => ({ FaceAngleX: Math.sin(performance.now() / 200) * 10 });
+  await until(() => !mock.expressions['angry.exp3.json'], '有别的软件在喂');
+  mock.performer = null;
+  await until(() => mock.expressions['angry.exp3.json'], '不喂了', 6000);
+});
+
 test('从没检测到人脸时照常运行', async (t) => {
   const { mock, app, put } = await setup(t, (m) => { m.face = false; });
   await model(app);

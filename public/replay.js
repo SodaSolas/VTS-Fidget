@@ -1,7 +1,7 @@
 // 日志回放：打开别人导出的日志，在最近一分钟的录像上看规则会不会触发，改好再把规则发回去。
 import { call, h } from './dom.js';
 import { t } from './i18n.js';
-import { grouped, joinOf, joinText } from './logic.js';
+import { grouped, isState, joinOf, joinText, stateNames } from './logic.js';
 import { dragThreshold, isRange, plotSpans, plotValue, shifted, shiftedText } from './plot.js';
 
 const opText = (op) => ({ gt: t('大于'), lt: t('小于'), between: t('介于'), outside: t('超出') }[op]);
@@ -105,12 +105,12 @@ export function createReplay(log, app) {
       const showMoved = () => { moved.textContent = shiftedText(c, shift()); moved.hidden = !moved.textContent; };
       showMoved();
       const say = h('div', { class: 'say' }, at > 0 && (rule.logic === 'sequence' ? t('然后') : joinText(joinOf(rule, at))), c.not && h('b', {}, t('没有')),
-        h('span', { class: 'param' }, c.param), opText(c.op), first, second && t('到'), second, moved);
+        h('span', { class: 'param' }, isState(c) ? stateNames()[c.param] : c.param), !isState(c) && [opText(c.op), first, second && t('到'), second], moved);
       if (!values) return h('div', { class: 'track' }, say, h('p', { class: 'note missing' }, t('日志里没有这个参数的录像')), h('span'));
       const range = rangeFor(values, c);
       const points = times.map((ms, i) => [(ms - from) / span, values[i]]);
       app.track(() => plotValue(canvas, shifted(c, shift()), range, points));
-      dragThreshold(canvas, c, range, {
+      if (!isState(c)) dragThreshold(canvas, c, range, {
         onmove: (which, v) => { c.rest = null; (which === 'value' ? first : second).value = v; showMoved(); },
         ondone: () => { replay(rule); refresh(); },
       });

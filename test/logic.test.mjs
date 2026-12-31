@@ -136,3 +136,23 @@ test('松不开的条件：和引擎的判定一致', () => {
   }
   assert.ok(stuck > 50, '两种情况都要测到');
 });
+
+test('检测到人脸：只有是和否，取反就是换成另一个', () => {
+  const state = (over) => ruleOf([{ source: 'state', param: 'FaceLost', op: 'lt', value: 9, margin: 3, rest: 0, ...over }]).conditions[0];
+  assert.deepEqual(state(), { source: 'state', param: 'FaceLost', op: 'gt', value: 0.5, value2: 1, margin: 0, rest: null, not: false, tied: false });
+  assert.equal(state({ not: true }).param, 'FaceFound');
+  assert.equal(state({ param: 'FaceFound', not: true }).param, 'FaceLost');
+  assert.equal(state({ param: '乱写的' }).param, 'FaceLost');
+});
+
+test('人脸丢失时：只有看状态的规则继续运行，全部暂停时都停', () => {
+  const lostRule = (id, conditions) => sanitizeConfig({ rules: [{ id, holdMs: 0, cooldownMs: 0, conditions }] }).rules[0];
+  const e = new Engine();
+  e.setRules([lostRule('away', [{ source: 'state', param: 'FaceLost' }]), lostRule('mouth', [cond('A')])]);
+  const at = (lost, ctx, now) => e.tick(new Map([['input:A', 1], ['state:FaceLost', lost]]), { modelID: '', halted: false, ...ctx }, now)
+    .events.map((x) => `${x.rule.id} ${x.type}`);
+  assert.deepEqual(at(0, {}, 0), ['mouth enter']);
+  assert.deepEqual(at(1, { faceLost: true }, 30), ['away enter', 'mouth exit']);
+  assert.deepEqual(at(1, { faceLost: true, halted: true }, 60), ['away exit']);
+  assert.deepEqual(at(0, {}, 90), ['mouth enter']);
+});
