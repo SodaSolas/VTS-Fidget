@@ -36,7 +36,8 @@ async function main() {
     repo: 'SodaSolas/VTS-Fidget', version, enabled,
     dir: path.join(os.tmpdir(), 'VTS-Fidget-update'),
     assetName: (v) => (installed || !packaged ? `VTS-Fidget-Setup-${v}.exe` : 'VTS-Fidget.exe'),
-    install: !packaged ? null : installed ? runSetup : (file) => replaceSelf(file, () => app.close()),
+    install: packaged ? (file) => (installed ? runSetup : replaceSelf)(file, () => app.close()) : null,
+    error: process.argv.includes('--update-failed') ? '没有装上，现在还是原来的版本。可以到下载页手动更新' : null,
   });
   if (packaged) removeOld();
   try {

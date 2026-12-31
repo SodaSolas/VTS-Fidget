@@ -52,8 +52,6 @@ Name: "{autodesktop}\VTS-Fidget"; Filename: "{app}\VTS-Fidget.exe"; Tasks: deskt
 
 [Run]
 Filename: "{app}\VTS-Fidget.exe"; Description: "{cm:LaunchProgram,VTS-Fidget}"; Flags: nowait postinstall skipifsilent
-; 插件自己更新时（lib/install.mjs）装完要重新打开，配置页还开着，不用再开一个
-Filename: "{app}\VTS-Fidget.exe"; Parameters: "--no-open"; Flags: nowait; Check: IsSelfUpdate
 
 [Code]
 { ---- 界面 ----
@@ -81,9 +79,13 @@ var
   Primary, Secondary, Browse: TButtonBox;
   Check: TCheck;
   Finished, TaskRead: Boolean;
+  AskedToQuit, Installed: Boolean;
 
 function DwmSetWindowAttribute(Wnd: HWND; Attr: Integer; var Value: Integer; Size: Integer): Integer;
   external 'DwmSetWindowAttribute@dwmapi.dll stdcall delayload';
+
+function SetConsoleCtrlHandler(Handler: Integer; Add: BOOL): BOOL;
+  external 'SetConsoleCtrlHandler@kernel32.dll stdcall';
 
 function Ink: TColor; begin Result := StrToColor('#1c1a1b'); end;
 function Soft: TColor; begin Result := StrToColor('#6a6366'); end;
@@ -328,15 +330,16 @@ begin
       WizardSelectTasks('!desktopicon');
 end;
 
-function IsSelfUpdate(): Boolean;
+{ 插件自己更新时会带上这个参数（lib/install.mjs） }
+function QuitFlag(): String;
 begin
-  Result := ExpandConstant('{param:relaunch|0}') = '1';
+  Result := ExpandConstant('{param:quitflag|}');
 end;
 
 { 自动更新时不把用户删掉的桌面快捷方式放回来 }
 function WantsDesktopIcon(): Boolean;
 begin
-  Result := not IsSelfUpdate() or FileExists(ExpandConstant('{autodesktop}\VTS-Fidget.lnk'));
+  Result := (QuitFlag() = '') or FileExists(ExpandConstant('{autodesktop}\VTS-Fidget.lnk'));
 end;
 
 { 运行中的 exe 不能以写方式打开 }
@@ -353,6 +356,43 @@ begin
   except
     Result := True;
   end;
+end;
+
+{ 自动更新：请插件自己退出。不能指望安装程序去关，它靠的是 Ctrl+C，而插件可能继承了“忽略 Ctrl+C” }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  I: Integer;
+begin
+  Result := '';
+  if QuitFlag() = '' then
+    Exit;
+  AskedToQuit := SaveStringToFile(QuitFlag(), '1', False);
+  for I := 1 to 75 do
+    if IsRunning() then
+      Sleep(200);
+  if IsRunning() then
+    Result := 'VTS-Fidget 没有退出';
+end;
+
+procedure CurStepChanged(Step: TSetupStep);
+begin
+  if Step = ssPostInstall then
+    Installed := True;
+end;
+
+{ 请它退出过，就负责再打开，没装成也一样。配置页还开着，不用再开一个 }
+procedure DeinitializeSetup();
+var
+  Code: Integer;
+  Params: String;
+begin
+  if not AskedToQuit or IsRunning() then
+    Exit;
+  Params := '--no-open';
+  if not Installed then
+    Params := Params + ' --update-failed';
+  SetConsoleCtrlHandler(0, False); { 别把“忽略 Ctrl+C”传给它 }
+  Exec(ExpandConstant('{app}\VTS-Fidget.exe'), Params, '', SW_SHOWNORMAL, ewNoWait, Code);
 end;
 
 function InitializeUninstall(): Boolean;
