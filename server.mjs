@@ -12,10 +12,13 @@ const openBrowser = () => {
 };
 
 let mock;
+let MockVts;
+let person;
 let app;
 try {
   if (demo) {
-    const { MockVts } = await import('./test/mock-vts.mjs');
+    ({ MockVts } = await import('./test/mock-vts.mjs'));
+    ({ person } = await import('./test/sim-face.mjs'));
     mock = await new MockVts({ animate: true }).listen(0);
   }
   app = await createApp({
@@ -23,6 +26,14 @@ try {
     httpPort,
     vtsPort: mock?.port,
   });
+  // 演示模式里，录制时让模拟的人跟着提示做左眼 wink
+  if (demo) {
+    app.runtime.on('demo', () => {
+      const { phase, timeline, startedAt } = app.runtime.demo;
+      const act = phase === 'recording' && person({ seed: startedAt % 1000, move: 'wink', timeline });
+      mock.performer = act ? () => act(Date.now() - startedAt) : null;
+    });
+  }
 } catch (err) {
   if (err.code !== 'EADDRINUSE') throw err;
   console.log(`端口 ${httpPort} 已被占用，插件多半已经在运行：${url}`);

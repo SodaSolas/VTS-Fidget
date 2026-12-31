@@ -1,4 +1,7 @@
+import { call, h } from './dom.js';
 import { picker, pickerIsOpen, whenPickerCloses } from './picker.js';
+import { dragThreshold, isRange, plotSpans, plotValue, readColors } from './plot.js';
+import { createRecorder } from './record.js';
 
 const $ = (id) => document.getElementById(id);
 const uid = () => crypto.randomUUID();
@@ -7,28 +10,17 @@ const SPAN_MS = 8000; // 曲线显示最近多久
 
 let config = null;
 let problems = {};
-let catalog = { input: [], live2d: [], hotkeys: [], expressions: [] };
+let catalog = { input: [], live2d: [], hotkeys: [], expressions: [], items: [] };
 let state = { conn: 'connecting', model: { loaded: false, id: '', name: '' } };
 let live = { face: null, rules: {} };
 let serverGone = false;
+let demo = { phase: 'idle' };
+let recorder = null;                        // 打开着的示范录制
 let openId = localStorage.getItem('open');  // 正在编辑的规则；null 为开始页
 let refresh = () => {};                     // 更新右侧实时内容
 let tracks = [];                            // 当前页面上的曲线
 const rows = new Map();                     // ruleId → 更新左栏那一行
 const history = new Map();                  // ruleId → {key, samples: [{t, values, phase}]}
-
-/** 建元素：on* 绑事件，其余当属性；文本一律走 textContent，不拼 HTML。 */
-function h(tag, props = {}, ...kids) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else if (k === 'label') el.setAttribute('aria-label', v);
-    else if (k === 'class') el.className = v;
-    else el[k] = v;
-  }
-  el.append(...kids.flat().filter((x) => x !== null && x !== undefined && x !== false));
-  return el;
-}
 
 let toastTimer;
 function toast(text, undo) {
@@ -36,13 +28,6 @@ function toast(text, undo) {
   $('toast').hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { $('toast').hidden = true; }, undo ? 8000 : 4500);
-}
-
-async function call(method, url, body = {}) {
-  const res = await fetch(url, { method, body: JSON.stringify(body) });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error);
-  return data;
 }
 
 // ---------- 保存 ----------
@@ -65,7 +50,13 @@ async function save() {
 }
 const change = (fn) => { fn(); render(); save(); };
 
+function closeRecorder() {
+  recorder?.dispose();
+  recorder = null;
+}
+
 function open(id) {
+  closeRecorder();
   openId = id;
   if (id) localStorage.setItem('open', id);
   else localStorage.removeItem('open');
@@ -106,7 +97,6 @@ function inputGroups(prefix = '') {
   return [{ group: '面捕与输入参数', items: items(false) }, { group: '自定义参数', items: items(true) }];
 }
 
-const isRange = (c) => c.op === 'between' || c.op === 'outside';
 function rangeOf(c) {
   const p = catalog[c.source].find((x) => x.name === c.param);
   const pts = [p?.min ?? 0, p?.max ?? 1, c.value, ...(isRange(c) ? [c.value2] : [])];
@@ -116,90 +106,48 @@ function rangeOf(c) {
 }
 
 // ---------- 曲线 ----------
-let colors = {};
-function readColors() {
-  const probe = document.body.appendChild(h('i'));
-  for (const name of ['ink', 'soft', 'line', 'hit', 'zone']) {
-    probe.style.color = `var(--${name})`;
-    colors[name] = getComputedStyle(probe).color;
-  }
-  colors.num = getComputedStyle(document.documentElement).getPropertyValue('--num');
-  probe.remove();
-}
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readColors);
 
-function prepare(canvas) {
-  const w = canvas.clientWidth;
-  const hgt = canvas.clientHeight;
-  const dpr = devicePixelRatio || 1;
-  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(hgt * dpr)) {
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(hgt * dpr);
-  }
-  const g = canvas.getContext('2d');
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.clearRect(0, 0, w, hgt);
-  return [g, w, hgt];
-}
-const xAt = (t, now, w) => w - ((now - t) / SPAN_MS) * w;
+const xAt = (t, now) => 1 - (now - t) / SPAN_MS;
 
 function drawCondition(canvas, rule, c, i, now) {
-  const [g, w, hgt] = prepare(canvas);
-  const [lo, hi] = rangeOf(c);
-  const pad = 6;
-  const y = (v) => hgt - pad - ((Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo)) * (hgt - pad * 2);
-  const bands = {
-    gt: [[c.value, null]], lt: [[null, c.value]],
-    between: [[c.value, c.value2]], outside: [[null, c.value], [c.value2, null]],
-  }[c.op];
-  g.fillStyle = colors.zone;
-  for (const [a, b] of bands) {
-    const top = b === null ? 0 : y(b);
-    g.fillRect(0, top, w, (a === null ? hgt : y(a)) - top);
-  }
-  g.fillStyle = colors.hit;
-  for (const v of isRange(c) ? [c.value, c.value2] : [c.value]) g.fillRect(0, Math.round(y(v)) - 0.5, w, 1);
-
   const samples = history.get(rule.id)?.samples ?? [];
-  g.strokeStyle = colors.ink;
-  g.lineWidth = 1.75;
-  g.lineJoin = 'round';
-  g.beginPath();
-  let pen = false;
-  for (const s of samples) {
-    const v = s.values[i];
-    if (typeof v !== 'number') { pen = false; continue; }
-    if (pen) g.lineTo(xAt(s.t, now, w), y(v));
-    else g.moveTo(xAt(s.t, now, w), y(v));
-    pen = true;
-  }
-  g.stroke();
-
-  // 上下限刻度，说明整块绘图区代表的数值范围
-  g.fillStyle = colors.soft;
-  g.font = `12px ${colors.num}`;
-  g.textBaseline = 'top';
-  g.fillText(String(hi), 6, 5);
-  g.textBaseline = 'bottom';
-  g.fillText(String(lo), 6, hgt - 4);
+  plotValue(canvas, c, rangeOf(c), samples.map((s) => [xAt(s.t, now), s.values[i]]));
 }
 
 function drawResult(canvas, rule, now) {
-  const [g, w, hgt] = prepare(canvas);
   const samples = history.get(rule.id)?.samples ?? [];
-  g.fillStyle = colors.line;
-  g.fillRect(0, hgt / 2 - 0.5, w, 1);
+  const spans = [];
   // 同一阶段的连续采样合成一整块再画，逐个画会在接缝处留下竖纹
   for (let k = 0; k < samples.length;) {
     const { t, phase } = samples[k];
     while (k < samples.length && samples[k].phase === phase) k += 1;
-    if (phase !== 'active' && phase !== 'arming') continue;
-    const x = xAt(t, now, w);
-    const end = k < samples.length ? xAt(samples[k].t, now, w) : w;
-    const tall = phase === 'active' ? hgt - 18 : 5;
-    g.fillStyle = phase === 'active' ? colors.hit : colors.soft;
-    g.fillRect(x, (hgt - tall) / 2, end - x, tall);
+    if (phase === 'active' || phase === 'arming') spans.push([xAt(t, now), k < samples.length ? xAt(samples[k].t, now) : 1, phase]);
   }
+  plotSpans(canvas, spans);
+}
+
+// ---------- 误触回放 ----------
+const replays = new Map(); // ruleId → {length, spans}
+let replayTimer;
+function askReplay(rule, delay = 150) {
+  clearTimeout(replayTimer);
+  replayTimer = setTimeout(async () => {
+    if (state.conn !== 'ready' || !rule.conditions.length || rule.conditions.some((c) => !c.param)) return;
+    try {
+      replays.set(rule.id, await call('POST', '/api/replay', { rule }));
+      renderStatus();
+    } catch { /* 下一轮会再试 */ }
+  }, delay);
+}
+setInterval(() => {
+  const rule = !recorder && config?.rules.find((r) => r.id === openId);
+  if (rule && !pointerDown) askReplay(rule, 0);
+}, 4000);
+
+function spanText(ms) {
+  const sec = Math.round(ms / 1000);
+  return sec < 60 ? `${sec} 秒` : sec % 60 && sec < 300 ? `${Math.floor(sec / 60)} 分 ${sec % 60} 秒` : `${Math.round(sec / 60)} 分钟`;
 }
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -237,33 +185,14 @@ function conditionView(rule, c, i) {
   const first = number(c.value, (v) => change(() => { c.value = v; }), '阈值');
   const second = isRange(c) && number(c.value2, (v) => change(() => { c.value2 = v; }), '第二个阈值');
   const reading = h('span', { class: 'now' });
-  const canvas = h('canvas', { title: '上下拖动，调整阈值' });
+  const canvas = h('canvas');
 
-  // 拖动阈值线：过程中只改数字和画面，松手才保存
-  let dragging = null;
-  const [lo, hi] = rangeOf(c);
-  const valueAt = (e) => {
-    const box = canvas.getBoundingClientRect();
-    const part = 1 - (e.clientY - box.top - 6) / (box.height - 12);
-    const v = lo + Math.min(1, Math.max(0, part)) * (hi - lo);
-    return Number(v.toFixed(Math.max(0, 2 - Math.floor(Math.log10(hi - lo)))));
-  };
-  const move = (e) => {
-    let v = valueAt(e);
-    if (second) v = dragging === 'value' ? Math.min(v, c.value2) : Math.max(v, c.value);
-    c[dragging] = v;
-    (dragging === 'value' ? first : second).value = v;
-  };
-  canvas.addEventListener('pointerdown', (e) => {
-    const v = valueAt(e);
-    dragging = second && Math.abs(v - c.value2) < Math.abs(v - c.value) ? 'value2' : 'value';
-    canvas.setPointerCapture(e.pointerId);
-    move(e);
+  // 过程中只改数字、画面和回放次数，松手才保存
+  const [, hi] = rangeOf(c);
+  dragThreshold(canvas, c, rangeOf(c), {
+    onmove: (which, v) => { (which === 'value' ? first : second).value = v; askReplay(rule); },
+    ondone: () => change(() => {}),
   });
-  canvas.addEventListener('pointermove', (e) => { if (dragging) move(e); });
-  for (const type of ['pointerup', 'pointercancel']) {
-    canvas.addEventListener(type, () => { if (dragging) { dragging = null; change(() => {}); } });
-  }
 
   const el = h('div', { class: 'track' },
     h('div', { class: 'say' },
@@ -299,17 +228,24 @@ function conditionView(rule, c, i) {
 }
 
 // ---------- 动作 ----------
-const ACTION_TYPES = [['hotkey', '触发热键'], ['expression', '打开表情'], ['param', '写入参数']];
+const ACTION_TYPES = [['hotkey', '触发热键'], ['expression', '打开表情'], ['item', '放出道具'], ['param', '写入参数']];
+const HOTKEY_TYPES = {
+  TriggerAnimation: '动画', ChangeIdleAnimation: '待机动画', ToggleExpression: '表情', RemoveAllExpressions: '清除表情',
+  ToggleItemScene: '道具场景', RemoveAllItems: '清空道具', ExecuteItemAction: '道具动作', DownloadRandomWorkshopItem: '随机道具',
+  ChangeVTSModel: '换模型', MoveModel: '移动模型', ChangeBackground: '换背景', TakeScreenshot: '截图',
+  ScreenColorOverlay: '屏幕染色', ArtMeshColorPreset: '颜色预设', LoadEffectPreset: '特效', ToggleModelSound: '音效开关',
+};
 const newAction = (type) => ({
   hotkey: { id: uid(), type, hotkeyID: '', hotkeyName: '', onExit: 'none' },
   expression: { id: uid(), type, file: '', fadeTime: 0.25 },
+  item: { id: uid(), type, file: '', x: 0, y: 0, size: 0.32, fadeTime: 0.25 },
   param: { id: uid(), type, param: '', mode: 'set', value: 1, fadeMs: 150 },
 }[type]);
 
 function actionView(rule, a, i) {
   const words = {
     hotkey: () => [
-      picker(a.hotkeyID, [{ items: catalog.hotkeys.map((k) => [k.id, k.name]) }], {
+      picker(a.hotkeyID, [{ items: catalog.hotkeys.map((k) => [k.id, k.name, HOTKEY_TYPES[k.type] ?? '']) }], {
         placeholder: '选择热键', label: '热键', missing: `${a.hotkeyName}（当前模型没有）`,
         onpick: (v) => change(() => {
           a.hotkeyID = v;
@@ -324,6 +260,17 @@ function actionView(rule, a, i) {
         onpick: (v) => change(() => { a.file = v; }),
       }),
       '，用', number(a.fadeTime, (v) => change(() => { a.fadeTime = v; }), '渐变秒数', { min: 0, max: 2 }), '秒渐变，条件结束时关闭'],
+    item: () => {
+      const n = (k, label, props) => number(a[k], (v) => change(() => { a[k] = v; }), label, props);
+      return [
+        picker(a.file, [{ items: catalog.items.map((x) => [x.file, x.file]) }], {
+          placeholder: '选择道具', label: '道具', missing: `${a.file}（没有找到）`,
+          onpick: (v) => change(() => { a.file = v; }),
+        }),
+        '，横', n('x', '横向位置，-1 到 1', { min: -1.5, max: 1.5, step: 0.1, title: '0 是屏幕中间，-1 是最左，1 是最右' }),
+        '竖', n('y', '纵向位置，-1 到 1', { min: -1.5, max: 1.5, step: 0.1, title: '0 是屏幕中间，-1 是最下，1 是最上' }),
+        '大小', n('size', '大小，0 到 1', { min: 0.01, max: 1, step: 0.05 }), '，条件结束时收走'];
+    },
     param: () => [
       picker(a.param, inputGroups(), {
         placeholder: '选择参数', label: '写入的参数', cls: 'param', missing: `${a.param}（当前没有）`,
@@ -359,7 +306,7 @@ function actionView(rule, a, i) {
 const newCondition = (over = {}) => ({ source: 'input', param: '', op: 'gt', value: 0.5, value2: 1, margin: 0.05, ...over });
 const newRule = (name, conditions, holdMs) => ({
   id: uid(), name, enabled: true, modelID: '', modelName: '', logic: 'all',
-  conditions, holdMs, minActiveMs: 0, cooldownMs: 300, actions: [newAction('hotkey')],
+  times: 1, gapMs: 600, conditions, holdMs, minActiveMs: 0, cooldownMs: 300, actions: [newAction('hotkey')],
 });
 const TEMPLATES = [
   ['左眼 wink', '左眼闭上，同时右眼睁着', () => newRule('左眼 wink', [
@@ -380,9 +327,11 @@ function stateOf(rule) {
   if (problems[rule.id]?.length) return '未完成';
   if (!s) return '未连接';
   if (config.paused) return '暂停';
+  if (demo.phase === 'recording') return '录制中';
   if (!state.model.loaded) return '没有模型';
   if (rule.modelID && rule.modelID !== state.model.id) return '模型不符';
   if (!s.runnable) return '人脸丢失';
+  if (s.steps > 1 && s.phase !== 'active' && s.step > 0) return `第 ${s.step}/${s.steps} ${rule.logic === 'sequence' ? '步' : '次'}`;
   return { idle: '等待', arming: '确认中', active: '生效', cooldown: '冷却' }[s.phase];
 }
 const isLive = (rule) => live.rules[rule.id]?.phase === 'active';
@@ -400,6 +349,14 @@ function ruleView(rule) {
   const outcome = h('canvas');
   const result = h('div', { class: 'track result' }, verdict, outcome);
   tracks.push((now) => drawResult(outcome, rule, now));
+  const pastLabel = h('span', { class: 'note' });
+  const pastCanvas = h('canvas');
+  const pastCount = h('span', { class: 'now' });
+  const past = h('div', { class: 'track result past', title: '把这条规则放在刚才的录像上重放一遍，改了阈值立刻就能看到会不会误触' }, pastLabel, pastCanvas, pastCount);
+  tracks.push(() => {
+    const r = replays.get(rule.id);
+    plotSpans(pastCanvas, r?.length ? r.spans.map(([a, b]) => [1 - a / r.length, 1 - b / r.length, 'active']) : []);
+  });
   const models = keep([
     ['', '所有模型'], ...(state.model.loaded ? [[state.model.id, state.model.name]] : []),
   ], rule.modelID, rule.modelName);
@@ -412,22 +369,35 @@ function ruleView(rule) {
     const issues = problems[rule.id] ?? [];
     problem.textContent = issues.join('；');
     problem.hidden = !issues.length;
+    const r = replays.get(rule.id);
+    past.hidden = !r?.length;
+    if (r?.length) {
+      pastLabel.textContent = `刚才 ${spanText(r.length)}里会触发`;
+      pastCount.textContent = `${r.spans.length} 次`;
+    }
   };
+  askReplay(rule);
 
   const view = h('div', { class: 'rule' },
     h('div', { class: 'title' }, name),
     h('section', {}, h('div', { class: 'lead' }, '当',
       rule.conditions.length > 1
-        ? select(rule.logic, [['all', '以下条件全部满足'], ['any', '以下条件满足任意一个']], (v) => change(() => { rule.logic = v; }), '条件关系')
+        ? select(rule.logic, [['all', '以下条件全部满足'], ['any', '以下条件满足任意一个'], ['sequence', '以下条件依次满足']], (v) => change(() => { rule.logic = v; }), '条件关系')
         : h('span', {}, '以下条件满足')),
     conditions.map((c) => c.el),
     result,
     h('div', { class: 'axis' }, h('span', {}, `${SPAN_MS / 1000} 秒前`), h('span', {}, '现在')),
+    past,
     h('div', { class: 'under' },
-      h('div', { class: 'say' },
-        '持续', ms('holdMs', '持续毫秒'), '毫秒才触发，至少保持', ms('minActiveMs', '至少保持毫秒'),
-        '毫秒，结束后冷却', ms('cooldownMs', '冷却毫秒'), '毫秒'),
-      rule.conditions.length < 3 && h('button', { onclick: () => change(() => rule.conditions.push(newCondition())) }, '添加条件'))),
+      h('div', {},
+        h('div', { class: 'say' }, rule.logic === 'sequence'
+          ? ['每个条件持续', ms('holdMs', '持续毫秒'), '毫秒才算，前后两步间隔不超过', ms('gapMs', '间隔毫秒'), '毫秒']
+          : ['持续', ms('holdMs', '持续毫秒'), '毫秒才算，做满', number(rule.times, (v) => change(() => { rule.times = v; }), '次数', { min: 1, max: 5, step: 1 }), '次触发',
+            rule.times > 1 && ['，两次间隔不超过', ms('gapMs', '间隔毫秒'), '毫秒']].flat()),
+        h('div', { class: 'say' }, '触发后至少保持', ms('minActiveMs', '至少保持毫秒'), '毫秒，结束后冷却', ms('cooldownMs', '冷却毫秒'), '毫秒')),
+      h('div', { class: 'row' },
+      h('button', { onclick: () => startRecorder({ name: rule.name, ruleId: rule.id }) }, '示范录制'),
+      rule.conditions.length < 3 && h('button', { onclick: () => change(() => rule.conditions.push(newCondition())) }, '添加条件')))),
     h('section', {}, h('div', { class: 'lead' }, '就'),
     h('ul', { class: 'acts' }, rule.actions.map((a, k) => actionView(rule, a, k))),
     problem,
@@ -458,12 +428,31 @@ function ruleView(rule) {
   return view;
 }
 
+function startRecorder(target) {
+  closeRecorder();
+  recorder = createRecorder(target, {
+    render, toast,
+    close: () => open(target.ruleId),
+    track: (draw) => tracks.push(draw),
+    status: () => ({ ready: state.conn === 'ready' && state.model.loaded, face: live.face }),
+    apply({ name, ruleId }, { conditions, holdMs }) {
+      let rule = config.rules.find((r) => r.id === ruleId);
+      if (!rule) { rule = newRule(name, [], holdMs); config.rules.push(rule); }
+      Object.assign(rule, { conditions, holdMs, logic: 'all', times: 1, name: name || rule.name || '新动作' });
+      open(rule.id);
+      save();
+    },
+  });
+  render();
+}
+
 function startView() {
   refresh = () => {};
   return h('div', { class: 'start' },
     h('h2', {}, config.rules.length ? '新规则' : '做第一条规则'),
-    h('p', {}, '参数到了你设的范围，就触发热键、打开表情，或者改写另一个参数。先挑个接近的，数值之后看着曲线调。'),
-    h('ul', {}, TEMPLATES.map(([title, hint, make]) => h('li', {}, h('button', {
+    h('p', {}, '参数到了你设的范围，就触发热键、打开表情，或者改写另一个参数。最省事的是做给它看，它自己找参数和阈值。'),
+    h('ul', {}, h('li', { class: 'lead-item' }, h('button', { onclick: () => startRecorder({ name: '', ruleId: null }) },
+      h('b', {}, '示范录制'), h('span', {}, '对着镜头把动作做三遍，大约 19 秒'))), TEMPLATES.map(([title, hint, make]) => h('li', {}, h('button', {
       onclick: () => { const rule = make(); config.rules.push(rule); open(rule.id); save(); },
     }, h('b', {}, title), h('span', {}, hint))))));
 }
@@ -492,7 +481,9 @@ function render() {
   const focused = all().indexOf(document.activeElement);
   tracks = [];
   const rule = config.rules.find((r) => r.id === openId);
-  $('main').replaceChildren(rule ? ruleView(rule) : startView());
+  if (recorder) refresh = () => {};
+  $('main').replaceChildren(recorder ? recorder.view() : rule ? ruleView(rule) : startView());
+  $('main').style.setProperty('--count', recorder?.count() ?? 1);
   renderList();
   if (focused >= 0) all()[focused]?.focus({ preventScroll: true });
   $('port').value = config.port;
@@ -563,11 +554,56 @@ for (const [id, key] of [['port', 'port'], ['hz', 'pollHz']]) {
   $(id).onchange = () => change(() => { if ($(id).value) config[key] = $(id).valueAsNumber; });
 }
 
+// ---------- 导入导出 ----------
+$('export').onclick = () => {
+  const text = JSON.stringify({ app: 'VTS-Fidget', version: 1, rules: config.rules }, null, 2);
+  const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'application/json' })), download: 'vts-fidget-rules.json' });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$('import').onclick = () => $('import-file').click();
+$('import-file').onchange = async () => {
+  const [file] = $('import-file').files;
+  $('import-file').value = '';
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (data?.app !== 'VTS-Fidget' || !Array.isArray(data.rules)) throw new Error('这不是 VTS-Fidget 导出的规则文件');
+    let lost = 0;
+    const rules = data.rules.map((r) => {
+      const rule = { ...r, id: uid(), actions: (r.actions ?? []).map((a) => ({ ...a, id: uid() })) };
+      for (const a of rule.actions) lost += rematch(a);
+      if (rule.modelID && rule.modelID !== state.model.id) Object.assign(rule, { modelID: '', modelName: '' });
+      return rule;
+    });
+    if (!rules.length) throw new Error('文件里没有规则');
+    config.rules.push(...rules);
+    $('settings').close();
+    open(rules[0].id);
+    save();
+    toast(`导入了 ${rules.length} 条规则${lost ? `，其中 ${lost} 个热键或表情在当前模型里没有同名的，要重新选` : ''}`);
+  } catch (err) {
+    toast(`没有导入：${err instanceof SyntaxError ? '文件内容不是有效的规则' : err.message}`);
+  }
+};
+/** 热键编号每个模型都不同，换到当前模型时按名字对应。返回 1 表示没对上。 */
+function rematch(a) {
+  if (!state.model.loaded) return 0;
+  if (a.type === 'hotkey' && a.hotkeyID && !catalog.hotkeys.some((k) => k.id === a.hotkeyID)) {
+    const same = catalog.hotkeys.find((k) => k.name === a.hotkeyName);
+    if (!same) return 1;
+    a.hotkeyID = same.id;
+  }
+  return a.type === 'expression' && a.file && !catalog.expressions.some((x) => x.file === a.file) ? 1 : 0;
+}
+$('reload').onclick = () => call('POST', '/api/refresh').then(() => toast('已重新读取热键、表情和道具'), (err) => toast(err.message));
+
 // ---------- 实时数据 ----------
 /** 正开着下拉框、在输入或在拖阈值时先不重建，等操作完再说 */
 let renderLater = false;
 let pointerDown = false;
 const busy = () => pointerDown || pickerIsOpen()
+  || recorder?.stage === 'running' || recorder?.stage === 'result'
   || ($('main').contains(document.activeElement) && document.activeElement.matches('input, select'));
 function renderWhenIdle() {
   if (busy()) renderLater = true;
@@ -583,6 +619,7 @@ const stream = new EventSource('/api/stream');
 const on = (name, fn) => stream.addEventListener(name, (e) => fn(JSON.parse(e.data)));
 on('catalog', (d) => { catalog = d; renderWhenIdle(); });
 on('state', (d) => { state = d; serverGone = false; renderWhenIdle(); renderStatus(); });
+on('demo', (d) => { demo = d; recorder?.update(d); renderStatus(); });
 on('live', (d) => { live = d; record(); renderStatus(); });
 on('config', (d) => {
   if (d.clientId === clientId) return;

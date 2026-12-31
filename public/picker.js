@@ -21,6 +21,8 @@ const HINTS = {
   ParamBodyAngleX: '身体左右转', ParamBodyAngleY: '身体前后', ParamBodyAngleZ: '身体歪斜',
 };
 
+export const hintOf = (name) => HINTS[name] ?? '';
+
 const el = (tag, cls, text = '') => Object.assign(document.createElement(tag), { className: cls, textContent: text });
 let current = null; // {close}
 let onClosed = () => {};
@@ -30,7 +32,7 @@ export const whenPickerCloses = (fn) => { onClosed = fn; };
 
 /**
  * @param {string} value 当前值
- * @param {{group?: string, items: [string, string][]}[]} groups 每项为 [值, 文字]
+ * @param {{group?: string, items: [string, string, string?][]}[]} groups 每项为 [值, 文字, 说明?]
  * @param {{placeholder: string, label: string, cls?: string, missing?: string,
  *          extra?: [string, string], onpick: (value: string, query: string) => void}} opts
  *   missing：当前值不在列表里时显示的文字；extra：固定在底部、不受筛选影响的一项
@@ -67,13 +69,13 @@ function open(anchor, value, groups, opts) {
     input.setAttribute('aria-activedescendant', node.id);
     if (scroll) node.scrollIntoView({ block: 'nearest' });
   };
-  const addOption = ([v, text], parent) => {
+  const addOption = ([v, text, hint = hintOf(text)], parent) => {
     const node = el('div', `option${v === value ? ' chosen' : ''}`);
     const i = options.length;
     node.id = `picker-option-${i}`;
     node.setAttribute('role', 'option');
     node.setAttribute('aria-selected', 'false');
-    node.append(el('span', '', text), el('small', '', HINTS[text] ?? ''));
+    node.append(el('span', '', text), el('small', '', hint));
     node.addEventListener('pointermove', () => { if (active !== i) setActive(i, false); });
     node.addEventListener('click', () => pick(v));
     options.push({ value: v, node });
@@ -81,8 +83,8 @@ function open(anchor, value, groups, opts) {
   };
   const fill = () => {
     const words = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const hit = ([, text]) => {
-      const hay = `${text} ${HINTS[text] ?? ''}`.toLowerCase();
+    const hit = ([, text, hint = hintOf(text)]) => {
+      const hay = `${text} ${hint}`.toLowerCase();
       return words.every((w) => hay.includes(w));
     };
     options = [];
