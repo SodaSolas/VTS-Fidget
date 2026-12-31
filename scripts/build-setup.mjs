@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { writeUpdateJson } from './write-update-json.mjs';
 
 process.chdir(path.join(path.dirname(fileURLToPath(import.meta.url)), '..'));
 const { version } = JSON.parse(fs.readFileSync('package.json', 'utf8'));
@@ -20,4 +21,5 @@ fs.copyFileSync(path.join(path.dirname(process.execPath), 'LICENSE'), 'build/NOD
 
 execFileSync(iscc, ['/Qp', `/DAppVersion=${version}`, 'installer/setup.iss'], { stdio: 'inherit' });
 const out = `dist/VTS-Fidget-Setup-${version}.exe`;
+writeUpdateJson('dist/update.json', version, { [path.basename(out)]: out, 'VTS-Fidget.exe': 'dist/VTS-Fidget.exe' });
 console.log(`${out}  ${(fs.statSync(out).size / 1024 / 1024).toFixed(1)} MB`);

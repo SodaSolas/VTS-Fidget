@@ -73,7 +73,7 @@ VTube Studio 的 API 只允许写入输入参数，不能直接写 `ParamCheek` 
 
 ## 开发
 
-`npm test` 运行测试。`npm install && npm run build` 打包 `dist/VTS-Fidget.exe`，`npm run build:setup` 再做成安装包（需要 [Inno Setup 6](https://jrsoftware.org/isinfo.php)）。`lib/engine.mjs` 是规则状态机，`lib/vts.mjs` 是 API 客户端，`lib/history.mjs` 负责录像和回放，`lib/learn.mjs` 是示范录制的识别算法，`lib/runtime.mjs` 把它们接起来，`lib/update.mjs` 查新版本和下载，`lib/install.mjs` 负责装上，`installer/tray.cs` 是托盘图标，`lib/app.mjs` 是本机 HTTP 服务。
+`npm test` 运行测试。`npm install && npm run build` 打包 `dist/VTS-Fidget.exe`，`npm run build:setup` 再做成安装包（需要 [Inno Setup 6](https://jrsoftware.org/isinfo.php)）。发布时把 `dist` 里的 `update.json` 和两个 exe 一起上传，漏了它，旧版就收不到更新。`lib/engine.mjs` 是规则状态机，`lib/vts.mjs` 是 API 客户端，`lib/history.mjs` 负责录像和回放，`lib/learn.mjs` 是示范录制的识别算法，`lib/runtime.mjs` 把它们接起来，`lib/update.mjs` 查新版本和下载，`lib/install.mjs` 负责装上，`installer/tray.cs` 是托盘图标，`lib/app.mjs` 是本机 HTTP 服务。
 
 ## 作者
 
