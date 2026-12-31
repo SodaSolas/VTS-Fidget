@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Engine, testCondition } from '../lib/engine.mjs';
 import { sanitizeConfig } from '../lib/config.mjs';
-import { isGrouped, joinOf, moveGroup, removeCondition, switchJoin } from '../public/logic.js';
+import { isGrouped, joinOf, moveGroup, neverReleases, removeCondition, switchJoin } from '../public/logic.js';
 
 const cond = (param, over = {}) => ({ source: 'input', param, op: 'gt', value: 0.5, ...over });
 const ruleOf = (conditions, over = {}) => sanitizeConfig({ rules: [{ id: 'r', holdMs: 0, cooldownMs: 0, conditions, ...over }] }).rules[0];
@@ -115,4 +115,24 @@ test('界面：选的词就是显示的词，换括号不改词，移除后剩�
   const left = (logic, tied, i) => { const r = abc(logic, tied); removeCondition(r, i); return words(r); };
   assert.deepEqual([0, 1, 2].map((i) => left('all', ['C'], i)), ['or', 'and', 'and']); // A 且 (B 或 C)
   assert.deepEqual([0, 1, 2].map((i) => left('any', ['B'], i)), ['or', 'or', 'and']); // (A 且 B) 或 C
+});
+
+test('松不开的条件：和引擎的判定一致', () => {
+  const c = (over) => ({ op: 'gt', value: 0, value2: 0, margin: 0.1, not: false, ...over });
+  assert.equal(neverReleases(c(), 0, 1), true, '按键阈值 0、回差 0.1，松到 0 也不算松开');
+  assert.equal(neverReleases(c({ value: 0.5 }), 0, 1), false);
+  assert.equal(neverReleases(c({ margin: 0 }), 0, 1), false);
+  assert.equal(neverReleases(c(), -1, 1), false, '能到负数就松得开');
+
+  const grid = Array.from({ length: 9 }, (_, i) => i / 8); // 用能精确表示的数，免得差在舍入上
+  let stuck = 0;
+  for (const op of ['gt', 'lt', 'between', 'outside']) for (const not of [false, true]) {
+    for (const value of grid) for (const value2 of grid.filter((v) => v >= value)) for (const margin of [0, 0.125, 0.5]) {
+      const one = c({ op, not, value, value2, margin });
+      const free = Array.from({ length: 257 }, (_, i) => i / 256).some((x) => !testCondition(one, x, true));
+      assert.equal(neverReleases(one, 0, 1), !free, JSON.stringify(one));
+      if (!free) stuck += 1;
+    }
+  }
+  assert.ok(stuck > 50, '两种情况都要测到');
 });

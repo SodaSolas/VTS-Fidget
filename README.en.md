@@ -37,6 +37,7 @@ To look at a log someone sent you, click **Open log** in the settings. It shows 
 Click **Record a motion**. It takes about 19 seconds: relax for a few seconds, talking and blinking as usual, then follow the prompts and do the motion three times. VTS-Fidget compares the two parts and suggests the conditions, the thresholds and how long they must hold. It then replays the recording and tells you how many times it recognised the motion and how many times it fired by mistake.
 
 - If only one eye moved, it adds "the other eye must stay open", so closing both eyes doesn't count as a wink.
+- If you recorded a controller button, the rule triggers as soon as you press it, with no hold time or cooldown, and fades are cut to 0.05 seconds, so rapid presses aren't missed.
 - On the result page you can tick other parameters or drag the thresholds, and the score updates right away.
 - Recorded rules have **Adapt to lighting and posture** turned on, so small changes take care of themselves. After a new camera or a big change, open the rule and record again. Its actions stay as they are.
 
@@ -46,7 +47,7 @@ Click **Record a motion**. It takes about 19 seconds: relax for a few seconds, t
 
 | Setting | What it does |
 | --- | --- |
-| Margin | Once a condition is met, the value has to go back past the threshold by this much before it stops counting. Prevents flickering around the threshold |
+| Margin | Once a condition is met, the value has to go back past the threshold by this much before it stops counting. Prevents flickering around the threshold. If it is too large for the condition to ever let go, a warning appears below the condition |
 | Only if not | Reverses the condition: it's met only while this isn't happening, such as mouth open and head not tilted. Never met while the parameter has no data. In a sequence, the step counts when it stops happening again |
 | Hold for | How long the conditions must hold. About 200 ms on a left or right eye filters out normal blinks |
 | Do it … × to trigger | For example, blinking twice. You have to release between repeats, and you can set the longest gap allowed |

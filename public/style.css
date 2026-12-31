@@ -106,6 +106,7 @@ main { padding: 26px clamp(20px, 3.2vw, 60px) 40px; }
 .track { display: grid; grid-template-columns: 250px minmax(0, 1fr) 62px; gap: 0 18px; border-top: 1px solid var(--line); }
 .track > .say { padding: 11px 0; align-content: start; }
 .track .minor { flex-basis: 100%; display: flex; gap: 6px 14px; align-items: baseline; font-size: 13px; color: var(--soft); }
+.track .stuck { flex-basis: 100%; margin: 0; font-size: 13px; color: var(--hit); }
 .track .minor button { font-size: 13px; padding: 0; }
 .track .not { display: flex; align-items: center; gap: 4px; cursor: pointer; }
 .track .not input { appearance: auto; accent-color: var(--ink); width: 13px; height: 13px; margin: 0; box-shadow: none; }

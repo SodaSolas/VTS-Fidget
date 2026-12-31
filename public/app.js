@@ -1,7 +1,7 @@
 import { call, h } from './dom.js';
 import { connectView, guideBar, guideStep, guideText } from './guide.js';
 import { getLang, setLang, t, tr } from './i18n.js';
-import { grouped, isGrouped, joinOf, joinText, moveGroup, removeCondition, switchJoin } from './logic.js';
+import { grouped, isGrouped, joinOf, joinText, moveGroup, neverReleases, removeCondition, switchJoin } from './logic.js';
 import { picker, pickerIsOpen, whenPickerCloses } from './picker.js';
 import { dragThreshold, isRange, plotSpans, plotValue, readColors, shifted, shiftedText } from './plot.js';
 import { createRecorder } from './record.js';
@@ -212,6 +212,10 @@ function conditionView(rule, c, i) {
   const join = i > 0 && (rule.logic === 'sequence' ? t('然后')
     : select(joinOf(rule, i), ['and', 'or'].map((v) => [v, joinText(v)]), () => change(() => switchJoin(rule, i)), t('和上一条的关系')));
 
+  const known = catalog[c.source].find((x) => x.name === c.param);
+  const stuck = known && known.max > known.min && neverReleases(c, known.min, known.max)
+    && h('p', { class: 'stuck' }, t`这条满足以后松不开：${c.param} 只在 ${known.min} 到 ${known.max} 之间变，加上回差就出不去了。把回差改小，或者挪一下阈值。`);
+
   const el = h('div', { class: 'track' },
     h('div', { class: 'say' },
       join, c.not && h('b', {}, t('没有')),
@@ -234,7 +238,8 @@ function conditionView(rule, c, i) {
           number(c.margin, (v) => change(() => { c.margin = v; }), t('回差'), { min: 0 })),
         h('label', { class: 'not', title: t('反过来：没有这样才算满足，例如“没有歪头”。参数没有数据时不算') }, not, t('没有才算')),
         moved,
-        h('button', { class: 'text', onclick: () => change(() => removeCondition(rule, i)) }, t('移除')))),
+        h('button', { class: 'text', onclick: () => change(() => removeCondition(rule, i)) }, t('移除'))),
+      stuck),
     canvas, reading);
 
   tracks.push((now) => drawCondition(canvas, rule, c, i, now));
@@ -259,7 +264,15 @@ const hotkeyTypes = () => ({
   ChangeVTSModel: t('换模型'), MoveModel: t('移动模型'), ChangeBackground: t('换背景'), TakeScreenshot: t('截图'),
   ScreenColorOverlay: t('屏幕染色'), ArtMeshColorPreset: t('颜色预设'), LoadEffectPreset: t('特效'), ToggleModelSound: t('音效开关'),
 });
-const newAction = (type) => ({
+// 不用等也不用冷却的规则多半接着按键，按一下比平常的渐变还短，所以渐变也要短
+const QUICK = { fadeTime: 0.05, fadeMs: 50 };
+const isQuick = (rule) => rule.holdMs === 0 && rule.cooldownMs === 0;
+const newAction = (type, quick = false) => {
+  const a = actionDefaults(type);
+  if (quick) for (const k of Object.keys(QUICK)) if (k in a) a[k] = QUICK[k];
+  return a;
+};
+const actionDefaults = (type) => ({
   hotkey: { id: uid(), type, hotkeyID: '', hotkeyName: '', onExit: 'none' },
   expression: { id: uid(), type, file: '', fadeTime: 0.25 },
   item: { id: uid(), type, file: '', x: 0, y: 0, size: 0.32, fadeTime: 0.25 },
@@ -321,7 +334,7 @@ function actionView(rule, a, i) {
 
   return h('li', {},
     h('div', { class: 'say' },
-      select(a.type, actionTypes(), (v) => change(() => { rule.actions[i] = newAction(v); }), t('动作类型')), words),
+      select(a.type, actionTypes(), (v) => change(() => { rule.actions[i] = newAction(v, isQuick(rule)); }), t('动作类型')), words),
     h('div', { class: 'tools' }, test,
       h('button', { class: 'text', onclick: () => change(() => rule.actions.splice(i, 1)) }, t('移除'))));
 }
@@ -474,10 +487,17 @@ function startRecorder(target) {
     close: () => open(target.ruleId),
     track: (draw) => tracks.push(draw),
     status: () => ({ ready: state.conn === 'ready' && state.model.loaded, face: live.face }),
-    apply({ name, ruleId }, { conditions, holdMs }) {
+    apply({ name, ruleId }, { conditions, holdMs, button }) {
       let rule = config.rules.find((r) => r.id === ruleId);
       if (!rule) { rule = newRule(name, [], holdMs); config.rules.push(rule); }
-      Object.assign(rule, { conditions: conditions.map((c) => newCondition(c)), holdMs, logic: 'all', times: 1, adapt: true, name: name || rule.name || t('新动作') });
+      Object.assign(rule, { conditions: conditions.map((c) => newCondition(c)), holdMs, logic: 'all', times: 1, adapt: !button, name: name || rule.name || t('新动作') });
+      if (button) {
+        rule.cooldownMs = 0;
+        for (const a of rule.actions) { // 自己调过的渐变不动
+          const usual = actionDefaults(a.type);
+          for (const k of Object.keys(QUICK)) if (k in a && a[k] === usual[k]) a[k] = QUICK[k];
+        }
+      }
       open(rule.id);
       save();
     },

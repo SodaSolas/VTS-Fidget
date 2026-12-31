@@ -33,6 +33,25 @@ export function removeCondition(rule, i) {
   tidy(rule);
 }
 
+/**
+ * 条件满足以后，参数在 min 到 max 之间怎么变都不会不满足，就是松不开，多半是回差太大。
+ * 判定要和 lib/engine.mjs 的 testCondition 一致。
+ */
+export function neverReleases({ op, value, value2, margin: m, not }, min, max) {
+  const [lo, hi] = [value - m, value2 + m]; // 放宽以后的边界
+  if (not) {
+    const by = Math.max(-m, (value - value2) / 4);
+    return {
+      gt: max <= value + m, lt: min >= lo, outside: min >= lo && max <= hi,
+      between: Math.max(min, value - by) > Math.min(max, value2 + by),
+    }[op];
+  }
+  return {
+    gt: min > lo, lt: max < value + m, between: min >= lo && max <= hi,
+    outside: Math.max(min, value + m) > Math.min(max, value2 - m),
+  }[op];
+}
+
 /** 把每条的元素按组包起来，同组的左边画一个括号。els 和 rule.conditions 一一对应 */
 export function grouped(rule, els) {
   const groups = [];
