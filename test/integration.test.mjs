@@ -6,6 +6,11 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createApp } from '../lib/app.mjs';
 import { MockVts } from './mock-vts.mjs';
+import { buildTimeline } from '../lib/learn.mjs';
+import { person } from './sim-face.mjs';
+
+// 测试用的短时间表，正式的要十几秒
+const timeline = buildTimeline({ settle: 200, rest: 1500, act: 900, between: 800, repeats: 3 });
 
 async function until(fn, what, ms = 4000) {
   const end = performance.now() + ms;
@@ -20,7 +25,7 @@ async function setup(t, prepare = () => {}) {
   const mock = await new MockVts().listen(0);
   prepare(mock);
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vts-pt-'));
-  const app = await createApp({ dataDir, httpPort: 0, vtsPort: mock.port });
+  const app = await createApp({ dataDir, httpPort: 0, vtsPort: mock.port, timeline });
   const call = async (method, url, body, headers = {}) => {
     const res = await fetch(`http://127.0.0.1:${app.port}${url}`, { method, body: JSON.stringify(body), headers });
     return { status: res.status, body: await res.json() };
@@ -159,6 +164,53 @@ test('退出插件时关掉自己打开的表情', async () => {
   assert.equal(mock.expressions['blush.exp3.json'], false);
   mock.close();
   fs.rmSync(dataDir, { recursive: true, force: true });
+});
+
+test('示范录制：从请求到算出能用的条件，期间规则不触发', async (t) => {
+  const { mock, app, call, put } = await setup(t);
+  await model(app);
+  await until(() => app.runtime.catalog.input.length > 0, '参数列表');
+  await put([wink([{ id: 'a', type: 'hotkey', hotkeyID: 'hk-wave' }])]);
+  const act = person({ seed: 5, move: 'wink', timeline, talk: false });
+  assert.equal((await call('POST', '/api/demo/start')).status, 200);
+  const from = performance.now();
+  mock.performer = () => act(performance.now() - from);
+  await until(() => app.runtime.demo.phase !== 'recording', '录制结束', 9000);
+  const { phase, result, error } = app.runtime.demo;
+  assert.equal(phase, 'done', error);
+  assert.equal(result.hits, 3);
+  assert.equal(result.falses, 0);
+  assert.deepEqual(result.candidates.filter((c) => c.picked).map((c) => `${c.condition.param} ${c.condition.op}`),
+    ['EyeOpenLeft lt', 'EyeOpenRight gt']);
+  assert.equal(mock.of('HotkeyTriggerRequest').length, 0, '录制时规则应暂停');
+
+  const { body } = await call('POST', '/api/demo/evaluate', { conditions: [result.candidates[0].condition] });
+  assert.equal(body.hits, 3);
+  const conditions = result.candidates.filter((c) => c.picked).map((c) => c.condition);
+  const back = await call('POST', '/api/replay', { rule: { conditions, holdMs: result.holdMs } });
+  assert.equal(back.body.spans.length, 3, '同一段录像回放应触发三次');
+});
+
+test('录制时断线会失败并说明原因', async (t) => {
+  const { mock, app, call } = await setup(t);
+  await model(app);
+  await call('POST', '/api/demo/start');
+  mock.dropConnections();
+  await until(() => app.runtime.demo.phase === 'failed', '失败');
+  assert.match(app.runtime.demo.error, /断开/);
+});
+
+test('道具：条件满足时放出，结束时只收走自己放的', async (t) => {
+  const { mock, app, put } = await setup(t);
+  mock.scene.set('users-own', 'heart.png');
+  await model(app);
+  await until(() => app.runtime.catalog.items.length === 2, '道具列表');
+  await put([wink([{ id: 'a', type: 'item', file: 'heart.png', y: 0.5 }])]);
+  mock.tracking.EyeOpenLeft = 0.1;
+  await until(() => mock.scene.size === 2, '放出');
+  mock.tracking.EyeOpenLeft = 0.8;
+  await until(() => mock.scene.size === 1, '收走');
+  assert.ok(mock.scene.has('users-own'));
 });
 
 test('用户拒绝授权后不再反复弹窗', async (t) => {

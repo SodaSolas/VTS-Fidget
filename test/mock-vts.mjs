@@ -61,9 +61,15 @@ export class MockVts {
   hotkeys = [
     { name: '挥手', type: 'TriggerAnimation', file: 'wave.motion3.json', hotkeyID: 'hk-wave' },
     { name: '戴眼镜', type: 'ToggleExpression', file: 'glasses.exp3.json', hotkeyID: 'hk-glasses' },
+    { name: '派对道具', type: 'ToggleItemScene', file: '', hotkeyID: 'hk-party' },
   ];
   /** 收到的动作类请求，按时间顺序：{at, type, data} */
   calls = [];
+  itemFiles = [{ fileName: 'heart.png', type: 'PNG' }, { fileName: 'Hammer', type: 'Live2D' }];
+  /** 场景里的道具：instanceID → fileName */
+  scene = new Map();
+  /** 设置后由它决定面捕数值：() => 各参数的值 */
+  performer = null;
   hotkeyCooldownMs = 0;
   hotkeysDone = 0;
   #lastHotkey = new Map();
@@ -142,11 +148,13 @@ export class MockVts {
       return { authenticated: session.authed, reason: '' };
     }
     if (!session.authed) throw new ApiError(8, 'Requires authentication');
-    if (/^(Hotkey|Expression|Inject|ParameterC).*Request$/.test(type) && type !== 'ExpressionStateRequest') {
+    if (/^(Hotkey|Expression|Inject|ParameterC|ItemLoad|ItemUnload).*Request$/.test(type) && type !== 'ExpressionStateRequest') {
       this.calls.push({ at: performance.now(), type, data: d });
       if (this.calls.length > 5000) this.calls.splice(0, 2500);
     }
-    if (this.animate) this.#animate();
+    if (this.performer) {
+      for (const [k, v] of Object.entries(this.performer())) if (k in this.tracking) this.tracking[k] = v;
+    } else if (this.animate) this.#animate();
 
     switch (type) {
       case 'FaceFoundRequest': return { found: this.face };
@@ -189,6 +197,19 @@ export class MockVts {
           this.injected.set(p.id, { mode: d.mode, value: p.value, weight: p.weight ?? 1, at: performance.now() });
         }
         return {};
+      case 'ItemListRequest': return { availableItemFiles: d.includeAvailableItemFiles ? this.itemFiles : [] };
+      case 'ItemLoadRequest': {
+        if (!this.itemFiles.some((f) => f.fileName === d.fileName)) throw new ApiError(751, 'Item not found');
+        if (!(d.size >= 0 && d.size <= 1 && d.fadeTime >= 0 && d.fadeTime <= 2)) throw new ApiError(757, 'Values invalid');
+        const instanceID = randomUUID().replaceAll('-', '');
+        this.scene.set(instanceID, d.fileName);
+        return { instanceID, fileName: d.fileName };
+      }
+      case 'ItemUnloadRequest': {
+        const unloadedItems = d.instanceIDs.filter((i) => this.scene.has(i)).map((i) => ({ instanceID: i, fileName: this.scene.get(i) }));
+        for (const { instanceID } of unloadedItems) this.scene.delete(instanceID);
+        return { unloadedItems };
+      }
       default: throw new ApiError(4, `Unknown request ${type}`);
     }
   }

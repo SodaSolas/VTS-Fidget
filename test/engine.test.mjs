@@ -132,3 +132,40 @@ test('配置规整与校验', () => {
   assert.deepEqual([rules[1].conditions[0].value, rules[1].conditions[0].value2], [1, 5]);
   assert.match(ruleProblems(rules[1]).join(), /自己触发自己/);
 });
+
+const pulses = (e, list, key = 'Eye') => {
+  const out = [];
+  for (const [t, v] of list) for (const x of types(run(e, typeof v === 'object' ? v : { [key]: v }, t))) out.push(`${x}@${t}`);
+  return out;
+};
+
+test('连做两次：间隔内的第二次才触发，一直闭着只算一次', () => {
+  const mk = () => { const e = new Engine(); e.setRules([mkRule({ times: 2, gapMs: 500 })]); return e; };
+  assert.deepEqual(pulses(mk(), [[0, 0.1], [100, 0.9], [300, 0.1], [400, 0.9]]), ['enter@300', 'exit@400']);
+  assert.deepEqual(pulses(mk(), [[0, 0.1], [100, 0.9], [700, 0.1], [800, 0.9]]), [], '间隔太久要重新数');
+  assert.deepEqual(pulses(mk(), [[0, 0.1], [200, 0.1], [2000, 0.1]]), []);
+  assert.deepEqual(pulses(mk(), [[0, 0.1], [2000, 0.1], [2100, 0.9], [2300, 0.1]]), ['enter@2300'], '间隔从松开时算起');
+});
+
+test('间隔太久后，迟来的那次算作新的第一次', () => {
+  const e = new Engine();
+  e.setRules([mkRule({ times: 2, gapMs: 500 })]);
+  assert.deepEqual(pulses(e, [[0, 0.1], [100, 0.9], [900, 0.1], [1000, 0.9], [1200, 0.1]]), ['enter@1200']);
+});
+
+test('触发结束后要重新数满次数', () => {
+  const e = new Engine();
+  e.setRules([mkRule({ times: 2, gapMs: 500 })]);
+  assert.deepEqual(pulses(e, [[0, 0.1], [100, 0.9], [200, 0.1], [300, 0.9], [400, 0.1], [500, 0.9], [600, 0.1]]),
+    ['enter@200', 'exit@300', 'enter@600']);
+});
+
+test('依次满足：顺序反了不算，前一个一直保持着可以慢慢等', () => {
+  const conditions = ['Tilt', 'Mouth'].map((param) => ({ source: 'input', param, op: 'gt', value: 0.5 }));
+  const mk = () => { const e = new Engine(); e.setRules([mkRule({ logic: 'sequence', gapMs: 500, conditions })]); return e; };
+  const s = (Tilt, Mouth) => ({ Tilt, Mouth });
+  assert.deepEqual(pulses(mk(), [[0, s(1, 0)], [100, s(0, 0)], [300, s(0, 1)], [500, s(0, 0)]]), ['enter@300', 'exit@500']);
+  assert.deepEqual(pulses(mk(), [[0, s(1, 0)], [5000, s(1, 0)], [5100, s(1, 1)]]), ['enter@5100']);
+  assert.deepEqual(pulses(mk(), [[0, s(0, 1)], [100, s(1, 1)], [200, s(1, 1)]]), [], '嘴早就张着，不算第二步');
+  assert.deepEqual(pulses(mk(), [[0, s(0, 1)], [100, s(0, 0)], [200, s(1, 0)]]), []);
+});
