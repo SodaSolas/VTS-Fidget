@@ -1,0 +1,134 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Engine, composeInjections, testCondition } from '../lib/engine.mjs';
+import { ruleProblems, sanitizeConfig } from '../lib/config.mjs';
+
+const mkRule = (over = {}) => sanitizeConfig({ rules: [{
+  id: 'r1', holdMs: 0, minActiveMs: 0, cooldownMs: 0,
+  conditions: [{ source: 'input', param: 'Eye', op: 'lt', value: 0.3 }],
+  actions: [{ id: 'a1', type: 'param', param: 'Cheek', value: 1, fadeMs: 0 }],
+  ...over,
+}] }).rules[0];
+const vals = (o) => new Map(Object.entries(o).map(([k, v]) => [`input:${k}`, v]));
+const ctx = { modelID: 'm1', halted: false };
+const run = (e, v, now, c = ctx) => e.tick(vals(v), c, now);
+const types = (r) => r.events.map((x) => x.type);
+
+test('四种比较方式与缺失值', () => {
+  const c = (op) => ({ op, value: 0.2, value2: 0.6, margin: 0 });
+  assert.equal(testCondition(c('gt'), 0.3, false), true);
+  assert.equal(testCondition(c('lt'), 0.3, false), false);
+  assert.equal(testCondition(c('between'), 0.6, false), true);
+  assert.equal(testCondition(c('outside'), 0.1, false), true);
+  assert.equal(testCondition(c('outside'), 0.4, false), false);
+  assert.equal(testCondition(c('gt'), undefined, false), false);
+});
+
+test('回差只在已满足时放宽', () => {
+  const c = { op: 'gt', value: 0.5, value2: 0, margin: 0.1 };
+  assert.equal(testCondition(c, 0.45, false), false);
+  assert.equal(testCondition(c, 0.45, true), true);
+  assert.equal(testCondition(c, 0.39, true), false);
+});
+
+test('只在进入时触发一次，松开后可再次触发', () => {
+  const e = new Engine();
+  e.setRules([mkRule()]);
+  assert.deepEqual(types(run(e, { Eye: 0.1 }, 0)), ['enter']);
+  assert.deepEqual(types(run(e, { Eye: 0.1 }, 30)), []);
+  assert.deepEqual(types(run(e, { Eye: 0.9 }, 60)), ['exit']);
+  assert.deepEqual(types(run(e, { Eye: 0.1 }, 90)), ['enter']);
+});
+
+test('all / any 组合三个条件', () => {
+  const conditions = ['A', 'B', 'C'].map((param) => ({ source: 'input', param, op: 'gt', value: 0.5 }));
+  const all = new Engine(); all.setRules([mkRule({ conditions })]);
+  const any = new Engine(); any.setRules([mkRule({ conditions, logic: 'any' })]);
+  assert.deepEqual(types(run(all, { A: 1, B: 1, C: 0 }, 0)), []);
+  assert.deepEqual(types(run(any, { A: 0, B: 1, C: 0 }, 0)), ['enter']);
+  assert.deepEqual(types(run(all, { A: 1, B: 1, C: 1 }, 30)), ['enter']);
+});
+
+test('持续时间不够（普通眨眼）不触发', () => {
+  const e = new Engine();
+  e.setRules([mkRule({ holdMs: 300 })]);
+  run(e, { Eye: 0.1 }, 0);
+  run(e, { Eye: 0.1 }, 150);
+  run(e, { Eye: 0.9 }, 200);
+  assert.deepEqual(types(run(e, { Eye: 0.1 }, 320)), []);
+  assert.deepEqual(types(run(e, { Eye: 0.1 }, 619)), []);
+  assert.deepEqual(types(run(e, { Eye: 0.1 }, 620)), ['enter']);
+});
+
+test('至少保持与冷却', () => {
+  const e = new Engine();
+  e.setRules([mkRule({ minActiveMs: 1000, cooldownMs: 500 })]);
+  run(e, { Eye: 0.1 }, 0);
+  assert.deepEqual(types(run(e, { Eye: 0.9 }, 500)), []);
+  assert.deepEqual(types(run(e, { Eye: 0.9 }, 1000)), ['exit']);
+  assert.deepEqual(types(run(e, { Eye: 0.1 }, 1400)), []);
+  assert.deepEqual(types(run(e, { Eye: 0.1 }, 1500)), ['enter']);
+});
+
+test('渐变，并在归零时补发一帧', () => {
+  const e = new Engine();
+  e.setRules([mkRule({ actions: [{ id: 'a1', type: 'param', param: 'Cheek', value: 1, fadeMs: 100 }] })]);
+  const levels = (r) => r.contributions.map((c) => c.level);
+  run(e, { Eye: 0.9 }, 0);
+  assert.deepEqual(levels(run(e, { Eye: 0.1 }, 50)), [0.5]);
+  assert.deepEqual(levels(run(e, { Eye: 0.1 }, 100)), [1]);
+  assert.deepEqual(levels(run(e, { Eye: 0.1 }, 133)), [1], '到位后必须稳定，不能来回跳');
+  assert.deepEqual(levels(run(e, { Eye: 0.1 }, 166)), [1]);
+  assert.deepEqual(levels(run(e, { Eye: 0.9 }, 300)), [0]);
+  assert.deepEqual(levels(run(e, { Eye: 0.9 }, 330)), []);
+});
+
+test('暂停、换模型限定、禁用都会让生效中的规则退出', () => {
+  for (const [c, patch] of [
+    [{ ...ctx, halted: true }, {}],
+    [{ ...ctx, modelID: 'other' }, { modelID: 'm1' }],
+  ]) {
+    const e = new Engine();
+    e.setRules([mkRule(patch)]);
+    assert.deepEqual(types(run(e, { Eye: 0.1 }, 0)), ['enter']);
+    assert.deepEqual(types(run(e, { Eye: 0.1 }, 30, c)), ['exit']);
+  }
+});
+
+test('生效期间修改或删除规则，用旧定义退出并释放参数；只改名不受影响', () => {
+  const e = new Engine();
+  const r = mkRule();
+  e.setRules([r]);
+  run(e, { Eye: 0.1 }, 0);
+  e.setRules([{ ...r, name: '新名字' }]);
+  assert.deepEqual(types(run(e, { Eye: 0.1 }, 30)), []);
+  e.setRules([]);
+  const out = run(e, { Eye: 0.1 }, 60);
+  assert.deepEqual(types(out), ['exit']);
+  assert.deepEqual(out.contributions.map((c) => c.level), [0]);
+});
+
+test('合并注入：靠上的覆盖优先，叠加求和，自定义参数从默认值插值', () => {
+  const set = (param, value, level) => ({ action: { param, mode: 'set', value }, level });
+  const add = (param, value, level) => ({ action: { param, mode: 'add', value }, level });
+  const meta = new Map([['Mine', { custom: true, defaultValue: 2 }]]);
+  assert.deepEqual(composeInjections([set('X', 1, 0.5), set('X', 9, 1)], meta), [{ mode: 'set', id: 'X', weight: 0.5, value: 1 }]);
+  assert.deepEqual(composeInjections([set('X', 1, 0), set('X', 9, 1)], meta), [{ mode: 'set', id: 'X', weight: 1, value: 9 }]);
+  assert.deepEqual(composeInjections([add('X', 4, 0.5), add('X', 1, 1)], meta), [{ mode: 'add', id: 'X', value: 3 }]);
+  assert.deepEqual(composeInjections([set('Mine', 4, 0.5)], meta), [{ mode: 'set', id: 'Mine', weight: 1, value: 3 }]);
+});
+
+test('配置规整与校验', () => {
+  const { rules, port } = sanitizeConfig({
+    port: 'abc',
+    rules: [
+      { id: 'x', conditions: [1, 2, 3, 4, 5], actions: [] },
+      { id: 'x', conditions: [{ param: 'P', op: 'between', value: 5, value2: 1 }], actions: [{ type: 'param', param: 'P' }] },
+    ],
+  });
+  assert.equal(port, 8001);
+  assert.equal(rules[0].conditions.length, 3);
+  assert.notEqual(rules[0].id, rules[1].id);
+  assert.deepEqual([rules[1].conditions[0].value, rules[1].conditions[0].value2], [1, 5]);
+  assert.match(ruleProblems(rules[1]).join(), /自己触发自己/);
+});

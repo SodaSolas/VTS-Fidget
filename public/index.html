@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VTS-Fidget</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<aside>
+  <header>
+    <h1>VTS-Fidget</h1>
+    <p id="conn" role="status"></p>
+    <div class="row">
+      <button id="pause"></button>
+      <button id="open-settings">设置</button>
+    </div>
+  </header>
+  <nav aria-label="规则">
+    <ul id="list"></ul>
+    <button id="add">新规则</button>
+  </nav>
+  <section class="log">
+    <h2>最近</h2>
+    <ol id="log"></ol>
+  </section>
+</aside>
+<main id="main"></main>
+
+<dialog id="settings">
+  <form method="dialog">
+    <h2>设置</h2>
+    <label class="field">VTube Studio 端口<input id="port" type="number" min="1" max="65535"></label>
+    <label class="field">每秒检测次数<input id="hz" type="number" min="5" max="50"></label>
+    <label class="tick"><input type="checkbox" id="face">人脸丢失时暂停规则</label>
+    <p class="note">连接后没出现过人脸就不会暂停，只用鼠标或麦克风时不受影响。</p>
+    <div class="row end"><button type="button" id="reconnect">重新连接</button><button class="go">完成</button></div>
+  </form>
+</dialog>
+
+<dialog id="param-dialog">
+  <form method="dialog">
+    <h2>新建自定义参数</h2>
+    <p class="note">建好后，还要到 VTube Studio 的模型设置里把它设为某个 Live2D 参数的输入，模型才会跟着动。</p>
+    <label class="field">名称<input id="np-name" autocomplete="off" spellcheck="false" placeholder="4~32 位字母或数字"></label>
+    <label class="field">最小值<input id="np-min" type="number" step="any" value="0"></label>
+    <label class="field">最大值<input id="np-max" type="number" step="any" value="1"></label>
+    <label class="field">默认值<input id="np-def" type="number" step="any" value="0"></label>
+    <p class="error" id="np-error" role="alert"></p>
+    <div class="row end"><button value="cancel" formnovalidate>取消</button><button id="np-ok" class="go" value="ok">创建</button></div>
+  </form>
+</dialog>
+<div id="toast" role="alert" hidden></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+# 授权令牌和个人规则，不能提交
+data/
+data-demo/
+
+# 本机文件
+mockup/
+.claude/
+node_modules/
