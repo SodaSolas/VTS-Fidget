@@ -43,8 +43,12 @@ Name: "zh"; MessagesFile: "compiler:Default.isl,zh-CN.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Files]
-Source: "..\dist\VTS-Fidget.exe"; DestDir: "{app}"; Flags: ignoreversion
+; 主程序放最后：前面的文件装不上时，旧版还是完整的
 Source: "..\build\NODE-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\VTS-Fidget.exe"; DestDir: "{app}"; Flags: ignoreversion
+
+[UninstallDelete]
+Type: files; Name: "{app}\data\tray.exe"
 
 [Icons]
 Name: "{autoprograms}\VTS-Fidget"; Filename: "{app}\VTS-Fidget.exe"
@@ -79,19 +83,32 @@ var
   Primary, Secondary, Browse: TButtonBox;
   Check: TCheck;
   Finished, TaskRead: Boolean;
-  AskedToQuit, Installed: Boolean;
+  Relaunch, Installed: Boolean;
 
 function DwmSetWindowAttribute(Wnd: HWND; Attr: Integer; var Value: Integer; Size: Integer): Integer;
   external 'DwmSetWindowAttribute@dwmapi.dll stdcall delayload';
-
-function SetConsoleCtrlHandler(Handler: Integer; Add: BOOL): BOOL;
-  external 'SetConsoleCtrlHandler@kernel32.dll stdcall';
 
 function Ink: TColor; begin Result := StrToColor('#1c1a1b'); end;
 function Soft: TColor; begin Result := StrToColor('#6a6366'); end;
 function Line: TColor; begin Result := StrToColor('#d9d3d6'); end;
 function Side: TColor; begin Result := StrToColor('#f1eff0'); end;
 function Rose: TColor; begin Result := StrToColor('#d01c57'); end;
+
+{ 运行中的 exe 不能以写方式打开 }
+function IsRunning(Exe: String): Boolean;
+var
+  F: TFileStream;
+begin
+  Result := False;
+  if not FileExists(Exe) then
+    Exit;
+  try
+    F := TFileStream.Create(Exe, fmOpenReadWrite);
+    F.Free;
+  except
+    Result := True;
+  end;
+end;
 
 function MakePanel(Parent: TWinControl; X, Y, W, H: Integer; Color: TColor): TPanel;
 begin
@@ -273,6 +290,8 @@ begin
     wpSelectDir: begin
       Title.Caption := '安装 VTS-Fidget';
       Sub.Caption := '版本 {#AppVersion}，约占 88 MB，只装给当前用户。';
+      if IsRunning(AddBackslash(PathEdit.Text) + 'VTS-Fidget.exe') then
+        Sub.Caption := '版本 {#AppVersion}。VTS-Fidget 正在运行，安装时会先关掉它，你的规则都会留着。';
       Primary.Inner.Caption := '安装';
       if not TaskRead then begin
         TaskRead := True;
@@ -304,7 +323,7 @@ begin
       if WizardForm.RunList.Items.Count > 0 then begin
         Finished := True;
         Title.Caption := '装好了';
-        Sub.Caption := '以后从开始菜单打开 VTS-Fidget。第一次连接时，在 VTube Studio 的弹窗里点“允许”。';
+        Sub.Caption := '它在右下角托盘里运行，右键图标可以退出。第一次连接时，在 VTube Studio 的弹窗里点“允许”。';
         ShowCheck(124, '现在打开', True);
       end else begin
         Title.Caption := '没有装完';
@@ -330,47 +349,37 @@ begin
       WizardSelectTasks('!desktopicon');
 end;
 
-{ 插件自己更新时会带上这个参数（lib/install.mjs） }
-function QuitFlag(): String;
-begin
-  Result := ExpandConstant('{param:quitflag|}');
-end;
-
 { 自动更新时不把用户删掉的桌面快捷方式放回来 }
 function WantsDesktopIcon(): Boolean;
 begin
-  Result := (QuitFlag() = '') or FileExists(ExpandConstant('{autodesktop}\VTS-Fidget.lnk'));
+  Result := not Relaunch or FileExists(ExpandConstant('{autodesktop}\VTS-Fidget.lnk'));
 end;
 
-{ 运行中的 exe 不能以写方式打开 }
-function IsRunning(): Boolean;
+{ 请插件自己退出：它没有窗口，安装程序关不掉它。1.1.0 不认识这个文件，仍交给安装程序去关 }
+procedure AskToQuit();
 var
-  F: TFileStream;
-begin
-  Result := False;
-  if not FileExists(ExpandConstant('{app}\VTS-Fidget.exe')) then
-    Exit;
-  try
-    F := TFileStream.Create(ExpandConstant('{app}\VTS-Fidget.exe'), fmOpenReadWrite);
-    F.Free;
-  except
-    Result := True;
-  end;
-end;
-
-{ 自动更新：请插件自己退出。不能指望安装程序去关，它靠的是 Ctrl+C，而插件可能继承了“忽略 Ctrl+C” }
-function PrepareToInstall(var NeedsRestart: Boolean): String;
-var
+  Exe, Flag: String;
   I: Integer;
 begin
-  Result := '';
-  if QuitFlag() = '' then
+  Exe := ExpandConstant('{app}\VTS-Fidget.exe');
+  Flag := ExpandConstant('{app}\data\quit');
+  if not IsRunning(Exe) or not SaveStringToFile(Flag, '1', False) then
     Exit;
-  AskedToQuit := SaveStringToFile(QuitFlag(), '1', False);
-  for I := 1 to 75 do
-    if IsRunning() then
-      Sleep(200);
-  if IsRunning() then
+  for I := 1 to 75 do begin
+    if not IsRunning(Exe) or ((I > 15) and FileExists(Flag)) then
+      Break;
+    Sleep(200);
+  end;
+  DeleteFile(Flag);
+end;
+
+{ 插件自己更新时会带上 /RELAUNCH=1（lib/install.mjs） }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  Relaunch := ExpandConstant('{param:relaunch|0}') = '1';
+  AskToQuit();
+  if Relaunch and IsRunning(ExpandConstant('{app}\VTS-Fidget.exe')) then
     Result := 'VTS-Fidget 没有退出';
 end;
 
@@ -380,26 +389,26 @@ begin
     Installed := True;
 end;
 
-{ 请它退出过，就负责再打开，没装成也一样。配置页还开着，不用再开一个 }
+{ 自动更新由这里重新打开插件，没装成也一样。配置页还开着，不用再开一个 }
 procedure DeinitializeSetup();
 var
   Code: Integer;
   Params: String;
 begin
-  if not AskedToQuit or IsRunning() then
+  if not Relaunch then
     Exit;
   Params := '--no-open';
   if not Installed then
     Params := Params + ' --update-failed';
-  SetConsoleCtrlHandler(0, False); { 别把“忽略 Ctrl+C”传给它 }
   Exec(ExpandConstant('{app}\VTS-Fidget.exe'), Params, '', SW_SHOWNORMAL, ewNoWait, Code);
 end;
 
 function InitializeUninstall(): Boolean;
 begin
   Result := True;
-  while Result and IsRunning() do
-    Result := SuppressibleMsgBox('VTS-Fidget 还在运行。请先关掉它的黑色窗口，再点“重试”。',
+  AskToQuit();
+  while Result and IsRunning(ExpandConstant('{app}\VTS-Fidget.exe')) do
+    Result := SuppressibleMsgBox('VTS-Fidget 还在运行。请先退出它，再点“重试”。',
       mbError, MB_RETRYCANCEL, IDCANCEL) = IDRETRY;
 end;
 

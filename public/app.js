@@ -553,6 +553,7 @@ $('add').onclick = () => open(null);
 $('pause').onclick = () => change(() => { config.paused = !config.paused; });
 $('open-settings').onclick = () => $('settings').showModal();
 $('reconnect').onclick = () => call('POST', '/api/reconnect').catch((err) => toast(err.message));
+$('quit').onclick = () => call('POST', '/api/quit').then(() => $('settings').close(), (err) => toast(err.message));
 $('check-updates').onchange = () => change(() => { config.checkUpdates = $('check-updates').checked; });
 $('face').onchange = () => change(() => { config.pauseWhenFaceLost = $('face').checked; });
 for (const [id, key] of [['port', 'port'], ['hz', 'pollHz']]) {
