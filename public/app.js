@@ -14,6 +14,9 @@ let catalog = { input: [], live2d: [], hotkeys: [], expressions: [], items: [] }
 let state = { conn: 'connecting', model: { loaded: false, id: '', name: '' } };
 let live = { face: null, rules: {} };
 let serverGone = false;
+let update = null;                          // 更新的状态；演示模式没有这项功能
+let checked = false;                        // 这次打开后成功查过更新
+let reopenBy = 0;                           // 正在换新版本，这个时间之前断线都算正常
 let demo = { phase: 'idle' };
 let recorder = null;                        // 打开着的示范录制
 let openId = localStorage.getItem('open');  // 正在编辑的规则；null 为开始页
@@ -489,11 +492,12 @@ function render() {
   $('port').value = config.port;
   $('hz').value = config.pollHz;
   $('face').checked = config.pauseWhenFaceLost;
+  $('check-updates').checked = config.checkUpdates;
   renderStatus();
 }
 
 function connText() {
-  if (serverGone) return '插件没有在运行，请重新打开 start.bat';
+  if (serverGone) return Date.now() < reopenBy ? '正在换成新版本，几秒后自动回来' : '插件没有在运行，请重新打开 VTS-Fidget';
   if (state.conn !== 'ready') {
     return {
       offline: '没有连上 VTube Studio。确认它已启动，并在设置里打开了插件 API',
@@ -549,9 +553,37 @@ $('add').onclick = () => open(null);
 $('pause').onclick = () => change(() => { config.paused = !config.paused; });
 $('open-settings').onclick = () => $('settings').showModal();
 $('reconnect').onclick = () => call('POST', '/api/reconnect').catch((err) => toast(err.message));
+$('check-updates').onchange = () => change(() => { config.checkUpdates = $('check-updates').checked; });
 $('face').onchange = () => change(() => { config.pauseWhenFaceLost = $('face').checked; });
 for (const [id, key] of [['port', 'port'], ['hz', 'pollHz']]) {
   $(id).onchange = () => change(() => { if ($(id).value) config[key] = $(id).valueAsNumber; });
+}
+
+// ---------- 更新 ----------
+$('check-now').onclick = async () => {
+  await call('POST', '/api/update/check').catch((err) => toast(err.message));
+};
+function renderUpdate() {
+  const { version, phase, latest, page, progress, error, canInstall } = update;
+  const busyText = { downloading: `正在下载 ${latest}，${progress}%`, installing: `正在安装 ${latest}，马上回来` }[phase];
+  $('version').hidden = false;
+  $('check-now').disabled = phase !== 'idle';
+  $('version-text').textContent = `当前版本 ${version}。${busyText
+    ?? (phase === 'checking' ? '正在检查…' : error ? `没有成功：${error}。` : latest ? `有新版本 ${latest}。` : checked ? '已经是最新。' : '')}`;
+
+  $('update').hidden = !latest;
+  if (!latest) return;
+  const link = h('a', { href: page, target: '_blank', rel: 'noreferrer' }, canInstall ? '看看改了什么' : '去下载');
+  $('update').replaceChildren(...(busyText ? [h('p', {}, busyText)] : [
+    h('p', {}, `有新版本 ${latest}`),
+    h('div', { class: 'row' },
+      canInstall && h('button', {
+        class: 'go', title: '更新时规则会停大约十秒',
+        onclick: () => call('POST', '/api/update/apply').catch((err) => toast(err.message)),
+      }, error ? '再试一次' : '更新'),
+      link),
+    error && h('p', { class: 'note' }, `没有更新成功：${error}`),
+  ]));
 }
 
 // ---------- 导入导出 ----------
@@ -620,6 +652,13 @@ const on = (name, fn) => stream.addEventListener(name, (e) => fn(JSON.parse(e.da
 on('catalog', (d) => { catalog = d; renderWhenIdle(); });
 on('state', (d) => { state = d; serverGone = false; renderWhenIdle(); renderStatus(); });
 on('demo', (d) => { demo = d; recorder?.update(d); renderStatus(); });
+on('update', (d) => {
+  if (update && update.version !== d.version) { location.reload(); return; } // 换过版本，页面也要用新的
+  if (update?.phase === 'checking' && d.phase === 'idle' && !d.error) checked = true;
+  if (d.phase === 'installing') reopenBy = Date.now() + 90_000;
+  update = d;
+  renderUpdate();
+});
 on('live', (d) => { live = d; record(); renderStatus(); });
 on('config', (d) => {
   if (d.clientId === clientId) return;

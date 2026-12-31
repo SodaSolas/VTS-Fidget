@@ -48,10 +48,12 @@ Source: "..\build\NODE-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\VTS-Fidget"; Filename: "{app}\VTS-Fidget.exe"
-Name: "{autodesktop}\VTS-Fidget"; Filename: "{app}\VTS-Fidget.exe"; Tasks: desktopicon
+Name: "{autodesktop}\VTS-Fidget"; Filename: "{app}\VTS-Fidget.exe"; Tasks: desktopicon; Check: WantsDesktopIcon
 
 [Run]
 Filename: "{app}\VTS-Fidget.exe"; Description: "{cm:LaunchProgram,VTS-Fidget}"; Flags: nowait postinstall skipifsilent
+; 插件自己更新时（lib/install.mjs）装完要重新打开，配置页还开着，不用再开一个
+Filename: "{app}\VTS-Fidget.exe"; Parameters: "--no-open"; Flags: nowait; Check: IsSelfUpdate
 
 [Code]
 { ---- 界面 ----
@@ -324,6 +326,17 @@ begin
       WizardSelectTasks('desktopicon')
     else
       WizardSelectTasks('!desktopicon');
+end;
+
+function IsSelfUpdate(): Boolean;
+begin
+  Result := ExpandConstant('{param:relaunch|0}') = '1';
+end;
+
+{ 自动更新时不把用户删掉的桌面快捷方式放回来 }
+function WantsDesktopIcon(): Boolean;
+begin
+  Result := not IsSelfUpdate() or FileExists(ExpandConstant('{autodesktop}\VTS-Fidget.lnk'));
 end;
 
 { 运行中的 exe 不能以写方式打开 }

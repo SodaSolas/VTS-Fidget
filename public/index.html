@@ -16,6 +16,7 @@
       <button id="pause"></button>
       <button id="open-settings">设置</button>
     </div>
+    <div id="update" hidden></div>
   </header>
   <nav aria-label="规则">
     <ul id="list"></ul>
@@ -37,6 +38,10 @@
     <p class="note">连接后没出现过人脸就不会暂停，只用鼠标或麦克风时不受影响。</p>
     <div class="row"><button type="button" id="export">导出规则</button><button type="button" id="import">导入规则</button><button type="button" id="reload">重新读取热键和道具</button></div>
     <input type="file" id="import-file" accept=".json,application/json" hidden>
+    <div id="version" hidden>
+      <label class="tick"><input type="checkbox" id="check-updates">自动检查新版本</label>
+      <p class="note"><span id="version-text" role="status"></span> <button type="button" class="text" id="check-now">现在检查</button></p>
+    </div>
     <div class="row end"><button type="button" id="reconnect">重新连接</button><button class="go">完成</button></div>
   </form>
 </dialog>

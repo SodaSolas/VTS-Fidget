@@ -43,6 +43,10 @@ aside { background: var(--side); height: 100vh; position: sticky; top: 0; displa
 aside header { padding: 20px 20px 18px; }
 #conn { font-size: 13px; color: var(--soft); margin: 2px 0 12px; overflow-wrap: anywhere; }
 #conn.bad { color: var(--ink); }
+#update { margin-top: 14px; font-size: 13px; }
+#update .row { align-items: center; margin-top: 4px; }
+#update a { color: var(--soft); text-underline-offset: 4px; }
+#update a:hover { color: var(--ink); }
 nav { overflow-y: auto; flex: 0 1 auto; }
 #list li { display: flex; align-items: center; }
 #list li.open { background: var(--bg); }

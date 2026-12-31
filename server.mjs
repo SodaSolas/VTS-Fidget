@@ -1,6 +1,10 @@
 import { execFile } from 'node:child_process';
+import os from 'node:os';
+import path from 'node:path';
 import { createApp } from './lib/app.mjs';
-import { dataDir, packaged } from './lib/files.mjs';
+import { dataDir, packaged, version } from './lib/files.mjs';
+import { installed, removeOld, replaceSelf, runSetup } from './lib/install.mjs';
+import { Updater } from './lib/update.mjs';
 
 const demo = process.argv.includes('--demo');
 const httpPort = Number(process.env.PORT) || (demo ? 8788 : 8787);
@@ -27,8 +31,16 @@ async function main() {
     mock = await new MockVts({ animate: true }).listen(0);
   }
   let app;
+  // 从源码运行时只提醒有新版本，不替人改代码
+  const makeUpdater = (enabled) => new Updater({
+    repo: 'SodaSolas/VTS-Fidget', version, enabled,
+    dir: path.join(os.tmpdir(), 'VTS-Fidget-update'),
+    assetName: (v) => (installed || !packaged ? `VTS-Fidget-Setup-${v}.exe` : 'VTS-Fidget.exe'),
+    install: !packaged ? null : installed ? runSetup : (file) => replaceSelf(file, () => app.close()),
+  });
+  if (packaged) removeOld();
   try {
-    app = await createApp({ dataDir: dataDir(demo ? 'data-demo' : 'data'), httpPort, vtsPort: mock?.port });
+    app = await createApp({ dataDir: dataDir(demo ? 'data-demo' : 'data'), httpPort, vtsPort: mock?.port, makeUpdater: demo ? undefined : makeUpdater });
   } catch (err) {
     mock?.close();
     if (err.code !== 'EADDRINUSE') throw err;
@@ -46,7 +58,7 @@ async function main() {
     });
   }
 
-  console.log(`VTS-Fidget 已启动${demo ? '（演示模式，连接的是模拟 VTube Studio）' : ''}`);
+  console.log(`VTS-Fidget ${version} 已启动${demo ? '（演示模式，连接的是模拟 VTube Studio）' : ''}`);
   console.log(`配置界面：${url}`);
   console.log('关闭这个窗口即退出插件。');
   openBrowser();

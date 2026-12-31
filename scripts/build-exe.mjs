@@ -37,7 +37,7 @@ await build({
 });
 fs.writeFileSync('build/sea.json', JSON.stringify({
   main: 'build/app.cjs', output: 'build/app.blob', disableExperimentalSEAWarning: true,
-  assets: Object.fromEntries(fs.readdirSync('public').map((f) => [f, `public/${f}`])),
+  assets: { 'package.json': 'package.json', ...Object.fromEntries(fs.readdirSync('public').map((f) => [f, `public/${f}`])) },
 }));
 execFileSync(process.execPath, ['--experimental-sea-config', 'build/sea.json'], { stdio: 'inherit' });
 
