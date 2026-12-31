@@ -570,7 +570,7 @@ function renderUpdate() {
   $('version').hidden = false;
   $('check-now').disabled = phase !== 'idle';
   $('version-text').textContent = `当前版本 ${version}。${busyText
-    ?? (phase === 'checking' ? '正在检查…' : error ? `没有成功：${error}。` : latest ? `有新版本 ${latest}。` : checked ? '已经是最新。' : '')}`;
+    ?? (phase === 'checking' ? '正在检查…' : error ? `${error}。` : latest ? `有新版本 ${latest}。` : checked ? '已经是最新。' : '')}`;
 
   $('update').hidden = !latest;
   if (!latest) return;
@@ -583,8 +583,8 @@ function renderUpdate() {
         onclick: () => call('POST', '/api/update/apply').catch((err) => toast(err.message)),
       }, error ? '再试一次' : '更新'),
       link),
-    error && h('p', { class: 'note' }, `没有更新成功：${error}`),
-  ]));
+    error && h('p', { class: 'note' }, error),
+  ].filter(Boolean)));
 }
 
 // ---------- 导入导出 ----------

@@ -44,7 +44,7 @@ aside header { padding: 20px 20px 18px; }
 #conn { font-size: 13px; color: var(--soft); margin: 2px 0 12px; overflow-wrap: anywhere; }
 #conn.bad { color: var(--ink); }
 #update { margin-top: 14px; font-size: 13px; }
-#update .row { align-items: center; margin-top: 4px; }
+#update .row { align-items: center; margin: 4px 0; }
 #update a { color: var(--soft); text-underline-offset: 4px; }
 #update a:hover { color: var(--ink); }
 nav { overflow-y: auto; flex: 0 1 auto; }

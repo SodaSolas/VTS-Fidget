@@ -8,13 +8,19 @@ VTube Studio 插件。检测 1~3 个参数，条件满足后触发热键、打�
 
 1. 到 [Releases](https://github.com/SodaSolas/VTS-Fidget/releases/latest) 下载 `VTS-Fidget-Setup-版本号.exe` 并安装，不需要管理员权限。不想安装就下载 `VTS-Fidget.exe`，放进一个文件夹直接双击。只支持 64 位 Windows 10 和 11。
 2. 在 VTube Studio 设置里打开插件 API，默认端口 8001。
-3. 打开 VTS-Fidget，浏览器会显示配置界面 `http://localhost:8787`。黑色窗口要一直开着，关掉即退出。
+3. 打开 VTS-Fidget，浏览器会显示配置界面 `http://localhost:8787`。它在右下角托盘里运行，关掉网页不影响；双击图标重新打开界面，右键可以退出。
 4. 第一次连接时，在 VTube Studio 的弹窗里点“允许”。
 5. 新建规则，改动会自动保存。
 
-程序没有数字签名，第一次运行时 Windows 可能会拦一下，点“更多信息”再点“仍要运行”。
+程序没有数字签名，第一次安装或运行时 Windows 可能会拦一下，点“更多信息”再点“仍要运行”。
 
 想从源码运行：装 Node.js 22 以上，双击 `start.bat`。没开 VTube Studio 时可以用 `npm run demo` 试界面。
+
+## 更新
+
+启动后和每隔 12 小时，它会到 GitHub 查一次有没有新版本，查到了在左上角提示。点“更新”才会下载和安装，大约十秒后自动重新打开，规则和授权都留着；这十秒里规则不生效，别在直播中途点。不想让它联网检查，在设置里关掉“自动检查新版本”。
+
+Windows 设置里开了代理时，检查和下载会走代理。1.1.0 还没有这个功能，要手动下载一次新版安装。
 
 ## 示范录制
 
@@ -67,7 +73,7 @@ VTube Studio 的 API 只允许写入输入参数，不能直接写 `ParamCheek` 
 
 ## 开发
 
-`npm test` 运行测试。`npm install && npm run build` 打包 `dist/VTS-Fidget.exe`，`npm run build:setup` 再做成安装包（需要 [Inno Setup 6](https://jrsoftware.org/isinfo.php)）。`lib/engine.mjs` 是规则状态机，`lib/vts.mjs` 是 API 客户端，`lib/history.mjs` 负责录像和回放，`lib/learn.mjs` 是示范录制的识别算法，`lib/runtime.mjs` 把它们接起来，`lib/app.mjs` 是本机 HTTP 服务。
+`npm test` 运行测试。`npm install && npm run build` 打包 `dist/VTS-Fidget.exe`，`npm run build:setup` 再做成安装包（需要 [Inno Setup 6](https://jrsoftware.org/isinfo.php)）。`lib/engine.mjs` 是规则状态机，`lib/vts.mjs` 是 API 客户端，`lib/history.mjs` 负责录像和回放，`lib/learn.mjs` 是示范录制的识别算法，`lib/runtime.mjs` 把它们接起来，`lib/update.mjs` 查新版本和下载，`lib/install.mjs` 负责装上，`installer/tray.cs` 是托盘图标，`lib/app.mjs` 是本机 HTTP 服务。
 
 ## 作者
 
