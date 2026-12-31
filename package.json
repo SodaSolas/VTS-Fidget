@@ -1,14 +1,22 @@
 {
   "name": "vts-fidget",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "VTube Studio 插件：检测 1~3 个参数，条件满足后触发热键、打开表情或改写指定参数",
   "author": "Saisaki (https://github.com/SodaSolas)",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "node server.mjs --open",
     "demo": "node server.mjs --demo --open",
-    "test": "node --test test/engine.test.mjs test/learn.test.mjs test/integration.test.mjs"
+    "test": "node --test test/engine.test.mjs test/learn.test.mjs test/integration.test.mjs",
+    "build": "node scripts/build-exe.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "postject": "1.0.0-alpha.6",
+    "rcedit": "5.0.2"
   }
 }

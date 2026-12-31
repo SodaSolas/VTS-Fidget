@@ -6,3 +6,5 @@ data-demo/
 mockup/
 .claude/
 node_modules/
+build/
+dist/
