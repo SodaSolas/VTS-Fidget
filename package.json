@@ -12,7 +12,8 @@
     "start": "node server.mjs --open",
     "demo": "node server.mjs --demo --open",
     "test": "node --test test/engine.test.mjs test/learn.test.mjs test/integration.test.mjs",
-    "build": "node scripts/build-exe.mjs"
+    "build": "node scripts/build-exe.mjs",
+    "build:setup": "npm run build && node scripts/build-setup.mjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

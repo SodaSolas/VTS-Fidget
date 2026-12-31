@@ -1,15 +1,18 @@
+<img src="assets/icon.png" width="96" alt="">
+
 # VTS-Fidget
 
 VTube Studio 插件。检测 1~3 个参数，条件满足后触发热键、打开表情、放出道具，或改写指定参数。不会调阈值也没关系，把动作做三遍给它看就行。
 
 ## 使用
 
-1. 在 VTube Studio 设置里打开插件 API，默认端口 8001。
-2. 双击 `VTS-Fidget.exe`，浏览器会打开配置界面 `http://localhost:8787`。黑色窗口要一直开着，关掉即退出。
-3. 第一次连接时，在 VTube Studio 的弹窗里点“允许”。
-4. 新建规则，改动会自动保存。
+1. 到 [Releases](https://github.com/SodaSolas/VTS-Fidget/releases/latest) 下载 `VTS-Fidget-Setup-版本号.exe` 并安装，不需要管理员权限。不想安装就下载 `VTS-Fidget.exe`，放进一个文件夹直接双击。只支持 64 位 Windows 10 和 11。
+2. 在 VTube Studio 设置里打开插件 API，默认端口 8001。
+3. 打开 VTS-Fidget，浏览器会显示配置界面 `http://localhost:8787`。黑色窗口要一直开着，关掉即退出。
+4. 第一次连接时，在 VTube Studio 的弹窗里点“允许”。
+5. 新建规则，改动会自动保存。
 
-exe 没有数字签名，第一次运行时 Windows 可能会提示“未知发布者”。
+程序没有数字签名，第一次运行时 Windows 可能会拦一下，点“更多信息”再点“仍要运行”。
 
 想从源码运行：装 Node.js 22 以上，双击 `start.bat`。没开 VTube Studio 时可以用 `npm run demo` 试界面。
 
@@ -60,11 +63,11 @@ VTube Studio 的 API 只允许写入输入参数，不能直接写 `ParamCheek` 
 - 人脸丢失时默认暂停规则，可以在设置里关掉。连接后从没检测到人脸时不会暂停，所以只用鼠标、麦克风，或由其他软件经 API 喂面捕数据都能正常触发。中途关掉摄像头改用鼠标时，点一下“重新连接”。
 - 在 VTube Studio 里撤销授权，会连同本插件创建的自定义参数一起删除。
 
-配置在程序旁边的 `data/config.json`，授权令牌在 `data/token.txt`，不要把令牌发给别人。
+配置在程序旁边的 `data/config.json`，授权令牌在 `data/token.txt`，不要把令牌发给别人。用安装包装的，默认在 `%LOCALAPPDATA%\Programs\VTS-Fidget`。升级会保留这些数据，卸载时会问要不要删。
 
 ## 开发
 
-`npm test` 运行测试。`npm install && npm run build` 打包 `dist/VTS-Fidget.exe`。`lib/engine.mjs` 是规则状态机，`lib/vts.mjs` 是 API 客户端，`lib/history.mjs` 负责录像和回放，`lib/learn.mjs` 是示范录制的识别算法，`lib/runtime.mjs` 把它们接起来，`lib/app.mjs` 是本机 HTTP 服务。
+`npm test` 运行测试。`npm install && npm run build` 打包 `dist/VTS-Fidget.exe`，`npm run build:setup` 再做成安装包（需要 [Inno Setup 6](https://jrsoftware.org/isinfo.php)）。`lib/engine.mjs` 是规则状态机，`lib/vts.mjs` 是 API 客户端，`lib/history.mjs` 负责录像和回放，`lib/learn.mjs` 是示范录制的识别算法，`lib/runtime.mjs` 把它们接起来，`lib/app.mjs` 是本机 HTTP 服务。
 
 ## 作者
 

@@ -1,0 +1,366 @@
+﻿; VTS-Fidget 安装包。由 scripts/build-setup.mjs 调用，版本号从 package.json 传入。
+#ifndef AppVersion
+  #error 请用 npm run build:setup 构建
+#endif
+
+[Setup]
+AppId={{7E0C6B0B-2D0D-4B0E-9C55-6D1F5A3E8F21}
+AppName=VTS-Fidget
+AppVersion={#AppVersion}
+AppVerName=VTS-Fidget {#AppVersion}
+AppPublisher=Saisaki
+AppPublisherURL=https://github.com/SodaSolas/VTS-Fidget
+AppSupportURL=https://github.com/SodaSolas/VTS-Fidget/issues
+AppUpdatesURL=https://github.com/SodaSolas/VTS-Fidget/releases
+VersionInfoVersion={#AppVersion}
+; 只装给当前用户，不需要管理员权限，规则也能直接存在程序旁边
+PrivilegesRequired=lowest
+DefaultDirName={autopf}\VTS-Fidget
+DisableProgramGroupPage=yes
+DisableDirPage=no
+DisableReadyPage=yes
+DisableWelcomePage=yes
+AppendDefaultDirName=yes
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0
+CloseApplications=yes
+RestartApplications=no
+Compression=lzma2/max
+SolidCompression=yes
+WizardStyle=modern
+SetupIconFile=..\assets\icon.ico
+WizardSmallImageFile=small-*.png
+WizardImageFile=side-*.png
+UninstallDisplayIcon={app}\VTS-Fidget.exe
+OutputDir=..\dist
+OutputBaseFilename=VTS-Fidget-Setup-{#AppVersion}
+
+[Languages]
+Name: "zh"; MessagesFile: "compiler:Default.isl,zh-CN.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+
+[Files]
+Source: "..\dist\VTS-Fidget.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\build\NODE-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+Name: "{autoprograms}\VTS-Fidget"; Filename: "{app}\VTS-Fidget.exe"
+Name: "{autodesktop}\VTS-Fidget"; Filename: "{app}\VTS-Fidget.exe"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\VTS-Fidget.exe"; Description: "{cm:LaunchProgram,VTS-Fidget}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+{ ---- 界面 ----
+  原生向导照常在底下运行，上面盖一整层自己画的面板；按钮只是替用户去点原生按钮。
+  颜色和 public/style.css 一致。回车、Esc 仍由原生按钮响应。 }
+const
+  LeftX = 192;
+  ContentW = 320;
+
+type
+  TButtonBox = record
+    Outer, Inner: TPanel;
+  end;
+  TCheck = record
+    Box, Fill: TPanel;
+    Text: TNewStaticText;
+    On: Boolean;
+  end;
+
+var
+  Skin, BarBack, BarFill: TPanel;
+  Title, Sub, DirLabel: TNewStaticText;
+  PathBox: TButtonBox;
+  PathEdit: TNewEdit;
+  Primary, Secondary, Browse: TButtonBox;
+  Check: TCheck;
+  Finished, TaskRead: Boolean;
+
+function DwmSetWindowAttribute(Wnd: HWND; Attr: Integer; var Value: Integer; Size: Integer): Integer;
+  external 'DwmSetWindowAttribute@dwmapi.dll stdcall delayload';
+
+function Ink: TColor; begin Result := StrToColor('#1c1a1b'); end;
+function Soft: TColor; begin Result := StrToColor('#6a6366'); end;
+function Line: TColor; begin Result := StrToColor('#d9d3d6'); end;
+function Side: TColor; begin Result := StrToColor('#f1eff0'); end;
+function Rose: TColor; begin Result := StrToColor('#d01c57'); end;
+
+function MakePanel(Parent: TWinControl; X, Y, W, H: Integer; Color: TColor): TPanel;
+begin
+  Result := TPanel.Create(WizardForm);
+  Result.Parent := Parent;
+  Result.BevelOuter := bvNone;
+  Result.ParentBackground := False;
+  Result.Color := Color;
+  Result.SetBounds(X, Y, W, H);
+end;
+
+function MakeText(Y, Size: Integer; Color: TColor): TNewStaticText;
+begin
+  Result := TNewStaticText.Create(WizardForm);
+  Result.Parent := Skin;
+  Result.AutoSize := False;
+  Result.WordWrap := True;
+  Result.Font.Name := 'Microsoft YaHei UI';
+  Result.Font.Size := Size;
+  Result.Font.Color := Color;
+  Result.Color := clWhite;
+  Result.SetBounds(ScaleX(LeftX), ScaleY(Y), ScaleX(ContentW), ScaleY(20));
+end;
+
+{ 1 像素边框：外层是边框色，里层缩进一圈 }
+function MakeBox(X, Y, W, H: Integer; Border, Fill, Text: TColor): TButtonBox;
+begin
+  Result.Outer := MakePanel(Skin, ScaleX(X), ScaleY(Y), ScaleX(W), ScaleY(H), Border);
+  Result.Inner := MakePanel(Result.Outer, 1, 1, ScaleX(W) - 2, ScaleY(H) - 2, Fill);
+  Result.Inner.Font.Name := 'Microsoft YaHei UI';
+  Result.Inner.Font.Size := 9;
+  Result.Inner.Font.Color := Text;
+end;
+
+procedure PrimaryClick(Sender: TObject);
+begin
+  if WizardForm.NextButton.Enabled then
+    WizardForm.NextButton.OnClick(WizardForm.NextButton);
+end;
+
+procedure SecondaryClick(Sender: TObject);
+begin
+  if WizardForm.CancelButton.Enabled then
+    WizardForm.CancelButton.OnClick(WizardForm.CancelButton);
+end;
+
+procedure PathChange(Sender: TObject);
+begin
+  WizardForm.DirEdit.Text := PathEdit.Text;
+end;
+
+procedure BrowseClick(Sender: TObject);
+begin
+  WizardForm.DirBrowseButton.OnClick(WizardForm.DirBrowseButton);
+  PathEdit.Text := WizardForm.DirEdit.Text;
+end;
+
+procedure SetCheck(Value: Boolean);
+begin
+  Check.On := Value;
+  if Value then begin
+    Check.Box.Color := Ink;
+    Check.Fill.Color := Ink;
+    Check.Fill.Caption := #$2713;
+  end else begin
+    Check.Box.Color := Soft;
+    Check.Fill.Color := clWhite;
+    Check.Fill.Caption := '';
+  end;
+  if Finished and (WizardForm.RunList.Items.Count > 0) then
+    WizardForm.RunList.Checked[0] := Value;
+end;
+
+procedure CheckClick(Sender: TObject);
+begin
+  SetCheck(not Check.On);
+end;
+
+procedure ShowCheck(Y: Integer; Text: String; Value: Boolean);
+begin
+  Check.Box.Top := ScaleY(Y);
+  Check.Text.Top := ScaleY(Y - 1);
+  Check.Text.Caption := Text;
+  Check.Box.Visible := True;
+  Check.Text.Visible := True;
+  SetCheck(Value);
+end;
+
+procedure InitializeWizard();
+var
+  Value: Integer;
+begin
+  WizardForm.ClientWidth := ScaleX(540);
+  WizardForm.ClientHeight := ScaleY(314);
+  Skin := MakePanel(WizardForm, 0, 0, WizardForm.ClientWidth, WizardForm.ClientHeight, clWhite);
+
+  WizardForm.WizardBitmapImage.Parent := Skin;
+  WizardForm.WizardBitmapImage.Stretch := True;
+  WizardForm.WizardBitmapImage.SetBounds(0, 0, ScaleX(164), WizardForm.ClientHeight);
+
+  Title := MakeText(28, 15, Ink);
+  Title.Font.Style := [fsBold];
+  Title.Height := ScaleY(32);
+  Sub := MakeText(64, 9, Soft);
+  Sub.Height := ScaleY(80);
+
+  DirLabel := MakeText(108, 9, Ink);
+  DirLabel.Caption := '装到哪里';
+  PathBox := MakeBox(LeftX, 130, 246, 30, Line, clWhite, Ink);
+  PathEdit := TNewEdit.Create(WizardForm);
+  PathEdit.Parent := PathBox.Inner;
+  PathEdit.BorderStyle := bsNone;
+  PathEdit.Font.Name := 'Microsoft YaHei UI';
+  PathEdit.Font.Size := 9;
+  PathEdit.Font.Color := Ink;
+  PathEdit.SetBounds(ScaleX(8), ScaleY(6), PathBox.Inner.Width - ScaleX(16), ScaleY(18));
+  PathEdit.Text := WizardForm.DirEdit.Text;
+  PathEdit.OnChange := @PathChange;
+  Browse := MakeBox(LeftX + 254, 130, 66, 30, Line, clWhite, Ink);
+  Browse.Inner.Caption := '浏览';
+  Browse.Inner.OnClick := @BrowseClick;
+
+  Check.Box := MakePanel(Skin, ScaleX(LeftX), 0, ScaleX(17), ScaleY(17), Soft);
+  Check.Fill := MakePanel(Check.Box, 1, 1, Check.Box.Width - 2, Check.Box.Height - 2, clWhite);
+  Check.Fill.Font.Name := 'Segoe UI Symbol';
+  Check.Fill.Font.Size := 8;
+  Check.Fill.Font.Color := clWhite;
+  Check.Fill.OnClick := @CheckClick;
+  Check.Text := MakeText(0, 9, Ink);
+  Check.Text.Left := ScaleX(LeftX + 26);
+  Check.Text.Width := ScaleX(ContentW - 26);
+  Check.Text.OnClick := @CheckClick;
+
+  BarBack := MakePanel(Skin, ScaleX(LeftX), ScaleY(112), ScaleX(ContentW), ScaleY(6), Line);
+  BarFill := MakePanel(BarBack, 0, 0, 0, BarBack.Height, Rose);
+
+  Primary := MakeBox(LeftX + ContentW - 96, 254, 96, 32, Ink, Ink, clWhite);
+  Primary.Inner.OnClick := @PrimaryClick;
+  Secondary := MakeBox(LeftX + ContentW - 96 - 8 - 72, 254, 72, 32, Line, clWhite, Ink);
+  Secondary.Inner.Caption := '取消';
+  Secondary.Inner.OnClick := @SecondaryClick;
+
+  { Windows 11：标题栏跟着变白；旧系统没有这个属性，保持原样 }
+  try
+    Value := clWhite;
+    DwmSetWindowAttribute(WizardForm.Handle, 35, Value, 4);
+    Value := Ink;
+    DwmSetWindowAttribute(WizardForm.Handle, 36, Value, 4);
+  except
+  end;
+end;
+
+{ 附加选项已经放在第一页 }
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := PageID = wpSelectTasks;
+end;
+
+procedure CurPageChanged(PageID: Integer);
+var
+  OnDir: Boolean;
+begin
+  OnDir := PageID = wpSelectDir;
+  DirLabel.Visible := OnDir;
+  PathBox.Outer.Visible := OnDir;
+  Browse.Outer.Visible := OnDir;
+  Check.Box.Visible := False;
+  Check.Text.Visible := False;
+  BarBack.Visible := PageID = wpInstalling;
+  Primary.Outer.Visible := PageID <> wpInstalling;
+  Secondary.Outer.Visible := PageID <> wpFinished;
+  if PageID = wpInstalling then
+    Secondary.Outer.Left := ScaleX(LeftX + ContentW) - Secondary.Outer.Width
+  else
+    Secondary.Outer.Left := Primary.Outer.Left - ScaleX(8) - Secondary.Outer.Width;
+  Sub.Font.Color := Soft;
+
+  case PageID of
+    wpSelectDir: begin
+      Title.Caption := '安装 VTS-Fidget';
+      Sub.Caption := '版本 {#AppVersion}，约占 88 MB，只装给当前用户。';
+      Primary.Inner.Caption := '安装';
+      if not TaskRead then begin
+        TaskRead := True;
+        { 第一次装默认勾上；升级时看桌面上现在有没有 }
+        ShowCheck(178, '在桌面放一个快捷方式',
+          not FileExists(AddBackslash(PathEdit.Text) + 'VTS-Fidget.exe') or
+          FileExists(ExpandConstant('{autodesktop}\VTS-Fidget.lnk')));
+        WizardForm.ActiveControl := WizardForm.NextButton;
+      end else
+        ShowCheck(178, '在桌面放一个快捷方式', Check.On);
+    end;
+    wpPreparing: begin
+      if WizardForm.PreparingYesRadio.Visible then begin
+        Title.Caption := 'VTS-Fidget 还在运行';
+        Sub.Caption := '点“继续”会先关掉它，再装新版本。你的规则都会留着。';
+        WizardForm.PreparingYesRadio.Checked := True;
+      end else begin
+        Title.Caption := '现在还不能安装';
+        Sub.Caption := WizardForm.PreparingLabel.Caption;
+      end;
+      Primary.Inner.Caption := '继续';
+    end;
+    wpInstalling: begin
+      Title.Caption := '正在安装';
+      Sub.Caption := '几秒钟就好。';
+    end;
+    wpFinished: begin
+      Primary.Inner.Caption := '完成';
+      if WizardForm.RunList.Items.Count > 0 then begin
+        Finished := True;
+        Title.Caption := '装好了';
+        Sub.Caption := '以后从开始菜单打开 VTS-Fidget。第一次连接时，在 VTube Studio 的弹窗里点“允许”。';
+        ShowCheck(124, '现在打开', True);
+      end else begin
+        Title.Caption := '没有装完';
+        Sub.Caption := WizardForm.FinishedLabel.Caption;
+      end;
+    end;
+  end;
+end;
+
+procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
+begin
+  if MaxProgress > 0 then
+    BarFill.Width := Round(1.0 * BarBack.Width * CurProgress / MaxProgress);
+end;
+
+function NextButtonClick(PageID: Integer): Boolean;
+begin
+  Result := True;
+  if (PageID = wpSelectDir) and not WizardSilent then
+    if Check.On then
+      WizardSelectTasks('desktopicon')
+    else
+      WizardSelectTasks('!desktopicon');
+end;
+
+{ 运行中的 exe 不能以写方式打开 }
+function IsRunning(): Boolean;
+var
+  F: TFileStream;
+begin
+  Result := False;
+  if not FileExists(ExpandConstant('{app}\VTS-Fidget.exe')) then
+    Exit;
+  try
+    F := TFileStream.Create(ExpandConstant('{app}\VTS-Fidget.exe'), fmOpenReadWrite);
+    F.Free;
+  except
+    Result := True;
+  end;
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  Result := True;
+  while Result and IsRunning() do
+    Result := SuppressibleMsgBox('VTS-Fidget 还在运行。请先关掉它的黑色窗口，再点“重试”。',
+      mbError, MB_RETRYCANCEL, IDCANCEL) = IDRETRY;
+end;
+
+{ 规则和授权默认留着，重装后还能用；静默卸载时也保留 }
+procedure CurUninstallStepChanged(Step: TUninstallStep);
+var
+  Data: String;
+begin
+  Data := ExpandConstant('{app}\data');
+  if (Step = usPostUninstall) and DirExists(Data) then
+    if SuppressibleMsgBox('要把你的规则和 VTube Studio 授权也删掉吗？' + #13#10 + '选“否”会留着，以后重装还能接着用。',
+      mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
+    begin
+      DelTree(Data, True, True, True);
+      RemoveDir(ExpandConstant('{app}'));
+    end;
+end;
