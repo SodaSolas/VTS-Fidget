@@ -30,25 +30,29 @@ If Windows is set to use a proxy, checks and downloads go through it. Version 1.
 
 In the settings, click **Export log** and send the text file to the author, or post it in [Issues](https://github.com/SodaSolas/VTS-Fidget/issues) (which are public). It contains your Windows version, rules, model name, hotkey names, the range of each parameter over the last five minutes, and the last minute of values for the parameters your rules use. Your authorization token and Windows user name are left out, and the plugin never uploads the log itself. If the page won't open, the log is in `data/log.txt` next to the program.
 
+To look at a log someone sent you, click **Open log** in the settings. It shows the curves for the last minute before the export and how often each rule would trigger. Drag the thresholds until you're happy, click **Export the adjusted rules** and send the file back for them to import. Opening a log never changes your own rules.
+
 ## Recording a motion
 
 Click **Record a motion**. It takes about 19 seconds: relax for a few seconds, talking and blinking as usual, then follow the prompts and do the motion three times. VTS-Fidget compares the two parts and suggests the conditions, the thresholds and how long they must hold. It then replays the recording and tells you how many times it recognised the motion and how many times it fired by mistake.
 
 - If only one eye moved, it adds "the other eye must stay open", so closing both eyes doesn't count as a wink.
 - On the result page you can tick other parameters or drag the thresholds, and the score updates right away.
-- After a change of lighting or camera, open the rule and record again. Its actions stay as they are.
+- Recorded rules have **Adapt to lighting and posture** turned on, so small changes take care of themselves. After a new camera or a big change, open the rule and record again. Its actions stay as they are.
 
 ## Rules
 
-**Conditions** can use input parameters (face tracking, mouse, microphone, custom parameters) or Live2D parameters (what the model actually outputs). With several conditions, choose whether all must be met, any one is enough, or they must be met in order, such as tilting your head and then opening your mouth.
+**Conditions** can use input parameters (face tracking, mouse, microphone, custom parameters) or Live2D parameters (what the model actually outputs). With several conditions, choose whether all must be met, any one is enough, or they must be met in order, such as tilting your head and then opening your mouth. With three conditions you can mix "and" and "or". The two joined by the bracket on the left count as one group, for example left eye closed and [mouth open or head tilted]. To move the bracket, choose "every group below is met" or "any group below is met" next to **When**.
 
 | Setting | What it does |
 | --- | --- |
 | Margin | Once a condition is met, the value has to go back past the threshold by this much before it stops counting. Prevents flickering around the threshold |
+| Only if not | Reverses the condition: it's met only while this isn't happening, such as mouth open and head not tilted. Never met while the parameter has no data. In a sequence, the step counts when it stops happening again |
 | Hold for | How long the conditions must hold. About 200 ms on a left or right eye filters out normal blinks |
 | Do it … × to trigger | For example, blinking twice. You have to release between repeats, and you can set the longest gap allowed |
 | Stay active at least | The shortest time a rule stays active once triggered, even if the conditions are no longer met |
 | Cool down for | How long after ending before the rule can trigger again |
+| Adapt to lighting and posture | Watches how you usually look over the last two minutes and slowly moves the thresholds along, by at most half the distance between your usual level and the threshold. It only watches for the first 20 seconds after connecting. Off by default for rules you build yourself and rules from older versions. Leave it off for poses you hold for minutes |
 
 The line under the graphs, "Would have fired in the last…", shows how often the rule would have fired in the last five minutes. It replays the rule on what was recorded, so you can see right away whether a new threshold causes false triggers.
 
