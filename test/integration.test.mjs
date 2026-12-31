@@ -8,6 +8,7 @@ import { createApp } from '../lib/app.mjs';
 import { MockVts } from './mock-vts.mjs';
 import { buildTimeline } from '../lib/learn.mjs';
 import { person } from './sim-face.mjs';
+import { parseLog } from '../public/replay.js';
 
 // 测试用的短时间表，正式的要十几秒
 const timeline = buildTimeline({ settle: 200, rest: 1500, act: 900, between: 800, repeats: 3 });
@@ -221,7 +222,7 @@ test('用户拒绝授权后不再反复弹窗', async (t) => {
 });
 
 test('导出日志：规则、参数范围和录像都在，能拿回来重放，没有授权令牌', async (t) => {
-  const { mock, app, put, dataDir } = await setup(t);
+  const { mock, app, call, put, dataDir } = await setup(t);
   await model(app);
   await put([wink([{ id: 'a', type: 'hotkey', hotkeyID: 'hk-glasses' }])]);
   mock.tracking.EyeOpenLeft = 0.1;
@@ -232,7 +233,9 @@ test('导出日志：规则、参数范围和录像都在，能拿回来重放�
   assert.match(text, /^input:EyeOpenLeft\t0\.1\t[\d.]+\t0\.1$/m);
   const { traces } = app.runtime.recent();
   assert.equal(traces['input:EyeOpenLeft'].split(' ').length, traces.ms.split(' ').length);
-  assert.ok(text.includes('"input:EyeOpenRight": "'));
+  const { rules: [rule], times, columns } = parseLog(text);
+  const again = await call('POST', '/api/replay', { rule, recording: { times, columns } });
+  assert.equal(again.body.spans.length, 1, '打开日志重放应触发一次');
   const token = fs.readFileSync(path.join(dataDir, 'token.txt'), 'utf8').trim();
   assert.ok(token && !text.includes(token));
 });

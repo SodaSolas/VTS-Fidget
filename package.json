@@ -12,7 +12,7 @@
   "scripts": {
     "start": "node server.mjs --open",
     "demo": "node server.mjs --demo --open",
-    "test": "node --test test/engine.test.mjs test/learn.test.mjs test/guide.test.mjs test/i18n.test.mjs test/log.test.mjs test/update.test.mjs test/integration.test.mjs",
+    "test": "node --test test/engine.test.mjs test/learn.test.mjs test/guide.test.mjs test/i18n.test.mjs test/log.test.mjs test/shared.test.mjs test/logic.test.mjs test/replay.test.mjs test/rest.test.mjs test/update.test.mjs test/integration.test.mjs",
     "build": "node scripts/build-exe.mjs",
     "build:setup": "npm run build && node scripts/build-setup.mjs"
   },

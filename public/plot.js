@@ -40,10 +40,11 @@ export function plotValue(canvas, c, [lo, hi], points, shades = []) {
   const y = (v) => hgt - PAD - ((Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo)) * (hgt - PAD * 2);
   g.fillStyle = colors.shade;
   for (const [a, b] of shades) g.fillRect(a * w, 0, (b - a) * w, hgt);
+  const op = c.not ? { gt: 'lt', lt: 'gt', between: 'outside', outside: 'between' }[c.op] : c.op; // 底色标在算满足的那一侧
   const bands = {
     gt: [[c.value, null]], lt: [[null, c.value]],
     between: [[c.value, c.value2]], outside: [[null, c.value], [c.value2, null]],
-  }[c.op];
+  }[op];
   g.fillStyle = colors.zone;
   if (shades.length) g.globalAlpha = 0.6; // 让衬底透出来
   for (const [a, b] of bands) {
@@ -74,6 +75,16 @@ export function plotValue(canvas, c, [lo, hi], points, shades = []) {
   g.fillText(String(hi), 6, 5);
   g.textBaseline = 'bottom';
   g.fillText(String(lo), 6, hgt - 4);
+}
+
+/** 自动适应把阈值挪了多少，画线和判定都按挪过的来 */
+export const shifted = (c, by) => (by ? { ...c, value: c.value + by, value2: c.value2 + by } : c);
+
+/** 挪过以后实际用的阈值，写在条件旁边；没怎么挪就是空的 */
+export function shiftedText(c, by) {
+  if (Math.abs(by) < 0.01) return '';
+  const now = shifted(c, by);
+  return t`现在按 ${[now.value, ...(isRange(c) ? [now.value2] : [])].map((v) => v.toFixed(2)).join('~')} 算`;
 }
 
 /** @param {[number, number, 'active'|'arming'|'wrong'][]} spans */

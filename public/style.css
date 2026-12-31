@@ -106,7 +106,13 @@ main { padding: 26px clamp(20px, 3.2vw, 60px) 40px; }
 .track { display: grid; grid-template-columns: 250px minmax(0, 1fr) 62px; gap: 0 18px; border-top: 1px solid var(--line); }
 .track > .say { padding: 11px 0; align-content: start; }
 .track .minor { flex-basis: 100%; display: flex; gap: 6px 14px; align-items: baseline; font-size: 13px; color: var(--soft); }
+.track .stuck { flex-basis: 100%; margin: 0; font-size: 13px; color: var(--hit); }
 .track .minor button { font-size: 13px; padding: 0; }
+.track .not { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+.track .not input { appearance: auto; accent-color: var(--ink); width: 13px; height: 13px; margin: 0; box-shadow: none; }
+/* 一组条件左边的括号，画在留白里，曲线仍然对齐 */
+.group { position: relative; }
+.group::before { content: ""; position: absolute; inset: 14px auto 12px -12px; width: 6px; border: 2px solid var(--ink); border-right: 0; }
 .track canvas { display: block; width: 100%; height: clamp(84px, calc((100vh - 640px) / var(--count, 1)), 190px); margin: 12px 0; background: var(--side); border: 1px solid var(--line); touch-action: none; cursor: ns-resize; }
 .track.result canvas { height: 44px; margin: 0; background: none; border: 0; cursor: default; }
 .track.result { border-bottom: 1px solid var(--line); }
@@ -155,6 +161,11 @@ main { padding: 26px clamp(20px, 3.2vw, 60px) 40px; }
 .pickline .param, .pickline b { font-family: var(--num); font-size: 17px; }
 .pickline small { display: block; font-size: 13px; color: var(--soft); }
 .start .lead-item b { color: var(--hit); }
+
+.axis.ends { justify-content: space-between !important; }
+.missing { align-self: center; padding: 24px 0; }
+
+.demo-result > .say + .row { margin-top: 18px; }
 
 /* ---- 开始页 ---- */
 .start h2 { font-size: 30px; line-height: 1.25; }

@@ -133,10 +133,10 @@ export function createRecorder(target, app) {
       h('div', { class: 'title' }, h('h2', {}, target.name || t('新动作'))),
       h('p', { class: 'verdict' }, h('strong', {}, verdict), good ? '' : t(' 勾选别的参数或拖动阈值线试试，还不行就重录。')),
       h('section', {}, rows,
-        h('div', { class: 'track result' }, h('strong', {}, t`触发，需持续 ${found.holdMs} 毫秒`), outcome, h('span')),
+        h('div', { class: 'track result' }, h('strong', {}, found.holdMs ? t`触发，需持续 ${found.holdMs} 毫秒` : t('触发，按下就算')), outcome, h('span')),
         h('div', { class: 'axis' }, h('span', {}, t('有底色的是你做动作的时段，空心框是误触')))),
       h('div', { class: 'row' },
-        h('button', { class: 'go', disabled: !picked.length, onclick: () => app.apply(target, { conditions: picked.map((c) => c.condition), holdMs: found.holdMs }) },
+        h('button', { class: 'go', disabled: !picked.length, onclick: () => app.apply(target, { conditions: picked.map((c) => c.condition), holdMs: found.holdMs, button: found.button }) },
           target.ruleId ? t('用到这条规则') : t('建成规则')),
         h('button', { onclick: () => { stage = 'setup'; app.render(); } }, t('重录')),
         h('button', { onclick: app.close }, t('不要了'))));
